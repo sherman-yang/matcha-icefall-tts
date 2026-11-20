@@ -30,6 +30,11 @@ on:
         required: true
         default: false
         type: boolean
+      espeak_oov:
+        description: "sherpa-onnx >= 2.0: patch in espeak-ng for English words missing from the lexicon (patches/espeak-oov)"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -46,6 +51,7 @@ jobs:
       MODEL_DIR: ${{ inputs.model_dir }}
       ABI: ${{ inputs.abi }}
       ENGLISH_LEXICON: ${{ inputs.english_lexicon }}
+      ESPEAK_OOV: ${{ inputs.espeak_oov }}
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v4
@@ -59,6 +65,14 @@ jobs:
           ref: ${{ inputs.ref }}
           path: sherpa-onnx
           fetch-depth: 1
+
+      - name: Apply espeak-oov patch (native)
+        if: inputs.espeak_oov
+        run: |
+          python3 self/patches/espeak-oov/apply.py native sherpa-onnx
+          # Pristine patched copy for the Linux CLI test; the APK build script
+          # runs `git checkout .` in sherpa-onnx after building native libs.
+          cp -a sherpa-onnx sherpa-onnx-cli
 
       - uses: actions/setup-java@v4
         with:
@@ -130,6 +144,19 @@ jobs:
                   ' "$model_dir/tokens.txt" "$EN_LEXICON_FILE"\n'
               )
               s = s.replace(anchor, hook + anchor)
+
+          # espeak-oov: keep espeak-ng-data in the APK and patch TtsEngine.kt
+          # after the template's `git checkout .` (which reverts it).
+          if os.environ["ESPEAK_OOV"] == "true":
+              rm_line = "rm -rf $model_dir/espeak-ng-data\n"
+              assert s.count(rm_line) == 1, "espeak-ng-data rm line not found exactly once"
+              s = s.replace(rm_line, "")
+              anchor = (
+                  "git checkout .\n"
+                  "pushd android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine\n"
+              )
+              assert s.count(anchor) == 1, "TtsEngine.kt pushd anchor not found exactly once"
+              s = s.replace(anchor, anchor + 'python3 "$ESPEAK_OOV_APPLY" kotlin ./TtsEngine.kt\n')
           open(p, "w").write(s)
           EOF
 
@@ -144,6 +171,7 @@ jobs:
           echo "ANDROID_NDK=$ANDROID_NDK"
           export ADD_EN_LEXICON="$GITHUB_WORKSPACE/self/scripts/add-english-lexicon.py"
           export EN_LEXICON_FILE="$RUNNER_TEMP/lexicon-en-us.txt"
+          export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
           ./build-apk-tts-engine.sh
           ls -lh apks/
 
@@ -161,7 +189,8 @@ jobs:
               echo "::error::APK lexicon has no English entries"
               exit 1
             fi
-          else
+          fi
+          if [ "$ESPEAK_OOV" = "true" ] || [ "$ENGLISH_LEXICON" != "true" ]; then
             n=$(grep -c "assets/$MODEL_DIR/espeak-ng-data/" contents.txt || true)
             echo "espeak-ng-data files in APK: $n"
             unzip -p "$apk" "lib/$ABI/libsherpa-onnx-jni.so" > jni.so
@@ -199,7 +228,7 @@ jobs:
           ls -lh ../out
 
       - name: Check that English is spoken (Python API, same version)
-        if: inputs.model_dir == 'matcha-icefall-zh-en'
+        if: inputs.model_dir == 'matcha-icefall-zh-en' && !inputs.espeak_oov
         run: |
           v=$(grep "SHERPA_ONNX_VERSION" sherpa-onnx/CMakeLists.txt | head -n 1 | cut -d '"' -f 2)
           echo "sherpa-onnx version: $v"
@@ -227,8 +256,38 @@ jobs:
             exit $rc
           fi
 
+      - name: Check English with patched CLI (espeak-oov)
+        if: inputs.model_dir == 'matcha-icefall-zh-en' && inputs.espeak_oov
+        run: |
+          cmake -S sherpa-onnx-cli -B cli-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DSHERPA_ONNX_ENABLE_TTS=ON \
+            -DSHERPA_ONNX_ENABLE_BINARY=ON \
+            -DSHERPA_ONNX_ENABLE_PYTHON=OFF \
+            -DSHERPA_ONNX_ENABLE_TESTS=OFF \
+            -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF \
+            -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF \
+            -DSHERPA_ONNX_ENABLE_C_API=OFF \
+            -DBUILD_PIPER_PHONMIZE_EXE=OFF \
+            -DBUILD_PIPER_PHONMIZE_TESTS=OFF \
+            -DBUILD_ESPEAK_NG_EXE=OFF \
+            -DBUILD_ESPEAK_NG_TESTS=OFF
+          cmake --build cli-build --target sherpa-onnx-offline-tts -j "$(nproc)"
+          mkdir -p model && cd model
+          curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2
+          tar xf matcha-icefall-zh-en.tar.bz2
+          curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
+          cd ..
+          d=model/matcha-icefall-zh-en
+          if [ "$ENGLISH_LEXICON" = "true" ]; then
+            python3 self/scripts/add-english-lexicon.py "$d/lexicon.txt" "$d/tokens.txt" "$RUNNER_TEMP/lexicon-en-us.txt"
+          fi
+          python3 self/scripts/check-english-cli.py cli-build/bin/sherpa-onnx-offline-tts \
+            "$d" model/vocos-16khz-univ.onnx "$PWD/$d/espeak-ng-data" out
+
       - uses: actions/upload-artifact@v4
         with:
-          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}
+          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}
           path: out/
           if-no-files-found: error
