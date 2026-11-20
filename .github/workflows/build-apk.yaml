@@ -261,7 +261,7 @@ jobs:
         run: |
           cmake -S sherpa-onnx-cli -B cli-build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_SHARED_LIBS=ON \
             -DSHERPA_ONNX_ENABLE_TTS=ON \
             -DSHERPA_ONNX_ENABLE_BINARY=ON \
             -DSHERPA_ONNX_ENABLE_PYTHON=OFF \

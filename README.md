@@ -105,7 +105,9 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
      sherpa-onnx logged, and fails if the English-only audio is shorter than
      1 second;
    - with `espeak_oov` (the PyPI wheel lacks the patch): builds
-     `sherpa-onnx-offline-tts` for Linux from the patched source and runs
+     `sherpa-onnx-offline-tts` for Linux from the patched source with shared
+     libraries, as in the APK (`libonnxruntime.so` separate; a fully static
+     x86_64 build crashed with `free(): invalid pointer`), and runs
      `scripts/check-english-cli.py`, which adds a third sentence of words that
      are not in the English lexicon (`ChatGPT`, `iPhone`, `Kubernetes`,
      `WiFi`) and fails if any of them is skipped.
