@@ -25,6 +25,11 @@ on:
           - armeabi-v7a
           - x86_64
           - x86
+      english_lexicon:
+        description: "Add the converted upstream English lexicon (needed for sherpa-onnx >= 2.0, which has no espeak-ng)"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -40,7 +45,13 @@ jobs:
     env:
       MODEL_DIR: ${{ inputs.model_dir }}
       ABI: ${{ inputs.abi }}
+      ENGLISH_LEXICON: ${{ inputs.english_lexicon }}
     steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          path: self
+
       - name: Checkout k2-fsa/sherpa-onnx@${{ inputs.ref }}
         uses: actions/checkout@v4
         with:
@@ -60,6 +71,13 @@ jobs:
 
       - name: Install Python dependencies
         run: python3 -m pip install --upgrade pip jinja2 iso639-lang
+
+      - name: Download upstream English lexicon
+        if: inputs.english_lexicon
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/lexicon-en-us.txt" \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt
+          wc -l "$RUNNER_TEMP/lexicon-en-us.txt"
 
       - name: Generate build script for one model and one ABI
         working-directory: sherpa-onnx/scripts/apk
@@ -101,6 +119,17 @@ jobs:
           loop = "for arch in arm64-v8a armeabi-v7a x86_64 x86; do"
           assert s.count(loop) == 1, "ABI loop not found exactly once"
           s = s.replace(loop, f"for arch in {abi}; do")
+
+          # Optionally append the English lexicon right after the model is
+          # unpacked into the APK assets (cwd there is the assets directory).
+          if os.environ["ENGLISH_LEXICON"] == "true":
+              anchor = "popd\n# Now we are at the project root directory\n"
+              assert s.count(anchor) == 1, "assets popd anchor not found exactly once"
+              hook = (
+                  'python3 "$ADD_EN_LEXICON" "$model_dir/lexicon.txt"'
+                  ' "$model_dir/tokens.txt" "$EN_LEXICON_FILE"\n'
+              )
+              s = s.replace(anchor, hook + anchor)
           open(p, "w").write(s)
           EOF
 
@@ -113,6 +142,8 @@ jobs:
         run: |
           export ANDROID_NDK=$ANDROID_NDK_LATEST_HOME
           echo "ANDROID_NDK=$ANDROID_NDK"
+          export ADD_EN_LEXICON="$GITHUB_WORKSPACE/self/scripts/add-english-lexicon.py"
+          export EN_LEXICON_FILE="$RUNNER_TEMP/lexicon-en-us.txt"
           ./build-apk-tts-engine.sh
           ls -lh apks/
 
@@ -122,15 +153,24 @@ jobs:
           apk=$(ls apks/*.apk)
           test "$(echo "$apk" | wc -l)" -eq 1
           unzip -l "$apk" > contents.txt
-          n=$(grep -c "assets/$MODEL_DIR/espeak-ng-data/" contents.txt || true)
-          echo "espeak-ng-data files in APK: $n"
           grep "lib/$ABI/libsherpa-onnx-jni.so" contents.txt
-          unzip -p "$apk" "lib/$ABI/libsherpa-onnx-jni.so" > jni.so
-          m=$(strings jni.so | grep -ci espeak || true)
-          echo "espeak strings in libsherpa-onnx-jni.so: $m"
-          if [ "$n" -eq 0 ] || [ "$m" -eq 0 ]; then
-            echo "::error::APK lacks espeak-ng data or library"
-            exit 1
+          if [ "$ENGLISH_LEXICON" = "true" ]; then
+            e=$(unzip -p "$apk" "assets/$MODEL_DIR/lexicon.txt" | grep -c ' || ' || true)
+            echo "English (||) entries in assets/$MODEL_DIR/lexicon.txt: $e"
+            if [ "$e" -eq 0 ]; then
+              echo "::error::APK lexicon has no English entries"
+              exit 1
+            fi
+          else
+            n=$(grep -c "assets/$MODEL_DIR/espeak-ng-data/" contents.txt || true)
+            echo "espeak-ng-data files in APK: $n"
+            unzip -p "$apk" "lib/$ABI/libsherpa-onnx-jni.so" > jni.so
+            m=$(strings jni.so | grep -ci espeak || true)
+            echo "espeak strings in libsherpa-onnx-jni.so: $m"
+            if [ "$n" -eq 0 ] || [ "$m" -eq 0 ]; then
+              echo "::error::APK lacks espeak-ng data or library"
+              exit 1
+            fi
           fi
 
       - name: Sign APK
@@ -169,49 +209,26 @@ jobs:
           tar xf matcha-icefall-zh-en.tar.bz2
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
           cd ..
-          python3 - <<'EOF'
-          import array, wave
-          import sherpa_onnx
-
-          d = "model/matcha-icefall-zh-en"
-          config = sherpa_onnx.OfflineTtsConfig(
-              model=sherpa_onnx.OfflineTtsModelConfig(
-                  matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(
-                      acoustic_model=f"{d}/model-steps-3.onnx",
-                      vocoder="model/vocos-16khz-univ.onnx",
-                      lexicon=f"{d}/lexicon.txt",
-                      tokens=f"{d}/tokens.txt",
-                      data_dir=f"{d}/espeak-ng-data",
-                  ),
-                  num_threads=2,
-              ),
-              rule_fsts=f"{d}/phone-zh.fst,{d}/date-zh.fst,{d}/number-zh.fst",
-          )
-          assert config.validate()
-          tts = sherpa_onnx.OfflineTts(config)
-
-          def say(text, path):
-              audio = tts.generate(text, sid=0, speed=1.0)
-              pcm = array.array(
-                  "h", (max(-32768, min(32767, int(x * 32767))) for x in audio.samples)
-              )
-              with wave.open(path, "wb") as w:
-                  w.setnchannels(1)
-                  w.setsampwidth(2)
-                  w.setframerate(audio.sample_rate)
-                  w.writeframes(pcm.tobytes())
-              sec = len(audio.samples) / audio.sample_rate
-              print(f"{path}: {sec:.2f}s  <- {text}")
-              return sec
-
-          say("我最近在学习machine learning，计划去Paris欣赏埃菲尔铁塔。", "out/zh-en-mixed.wav")
-          en = say("machine learning, artificial intelligence, Paris.", "out/en-only.wav")
-          if en < 1.0:
-              raise SystemExit(f"English-only sentence produced {en:.2f}s of audio: English is not spoken")
-          EOF
+          d=model/matcha-icefall-zh-en
+          if [ "$ENGLISH_LEXICON" = "true" ]; then
+            python3 self/scripts/add-english-lexicon.py "$d/lexicon.txt" "$d/tokens.txt" "$RUNNER_TEMP/lexicon-en-us.txt"
+            extra=()
+          else
+            extra=(--data-dir "$d/espeak-ng-data")
+          fi
+          set +e
+          python3 self/scripts/check-english.py "$d" model/vocos-16khz-univ.onnx out "${extra[@]}" 2> tts-stderr.log
+          rc=$?
+          set -e
+          echo "OOV word skipped lines: $(grep -c 'OOV word skipped' tts-stderr.log || true)"
+          grep 'OOV word skipped' tts-stderr.log | head -20 || true
+          if [ $rc -ne 0 ]; then
+            tail -50 tts-stderr.log
+            exit $rc
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}
+          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}
           path: out/
           if-no-files-found: error
