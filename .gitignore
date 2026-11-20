@@ -1,0 +1,12 @@
+.claude/
+.DS_Store
+
+# APK signing keystore and its password — never commit
+signing/
+*.p12
+*.jks
+*.keystore
+
+# Downloaded build outputs
+*.apk
+*.wav

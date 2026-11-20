@@ -1,0 +1,217 @@
+name: build-tts-engine-apk
+
+# Builds the sherpa-onnx Android TTS engine APK for one model and one ABI,
+# straight from an upstream k2-fsa/sherpa-onnx tag, signs it with this repo's
+# own key, and checks that English is actually spoken.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "k2-fsa/sherpa-onnx tag to build"
+        required: true
+        default: "v1.13.8"
+      model_dir:
+        description: "TTS model directory name (as in scripts/apk/generate-tts-apk-script.py)"
+        required: true
+        default: "matcha-icefall-zh-en"
+      abi:
+        description: "Android ABI"
+        required: true
+        default: "arm64-v8a"
+        type: choice
+        options:
+          - arm64-v8a
+          - armeabi-v7a
+          - x86_64
+          - x86
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      MODEL_DIR: ${{ inputs.model_dir }}
+      ABI: ${{ inputs.abi }}
+    steps:
+      - name: Checkout k2-fsa/sherpa-onnx@${{ inputs.ref }}
+        uses: actions/checkout@v4
+        with:
+          repository: k2-fsa/sherpa-onnx
+          ref: ${{ inputs.ref }}
+          path: sherpa-onnx
+          fetch-depth: 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python3 -m pip install --upgrade pip jinja2 iso639-lang
+
+      - name: Generate build script for one model and one ABI
+        working-directory: sherpa-onnx/scripts/apk
+        run: |
+          python3 - <<'EOF'
+          import os, re
+
+          model_dir = os.environ["MODEL_DIR"]
+          abi = os.environ["ABI"]
+
+          # Keep only the requested model.
+          p = "generate-tts-apk-script.py"
+          s = open(p).read()
+          anchor = "    if args.count:\n"
+          assert s.count(anchor) == 1, "anchor 'if args.count' not found exactly once"
+          s = s.replace(
+              anchor,
+              "    all_model_list = [m for m in all_model_list"
+              f" if m.model_dir == {model_dir!r}]\n"
+              f"    assert len(all_model_list) == 1, 'model {model_dir} not found'\n"
+              + anchor,
+          )
+          open(p, "w").write(s)
+
+          # Build native libs and the APK for the requested ABI only.
+          src_arch = {
+              "arm64-v8a": "arm64-v8a",
+              "armeabi-v7a": "armv7-eabi",
+              "x86_64": "x86-64",
+              "x86": "x86",
+          }[abi]
+          p = "build-apk-tts-engine.sh.in"
+          s = open(p).read()
+          builds = re.findall(r"^\./build-android-[\w-]+\.sh$", s, flags=re.M)
+          assert len(builds) == 4, builds
+          for b in builds:
+              if b != f"./build-android-{src_arch}.sh":
+                  s = s.replace(b + "\n", "")
+          loop = "for arch in arm64-v8a armeabi-v7a x86_64 x86; do"
+          assert s.count(loop) == 1, "ABI loop not found exactly once"
+          s = s.replace(loop, f"for arch in {abi}; do")
+          open(p, "w").write(s)
+          EOF
+
+          python3 ./generate-tts-apk-script.py --total 1 --index 0
+          chmod +x build-apk-tts-engine.sh
+          mv -v build-apk-tts-engine.sh ../..
+
+      - name: Build APK
+        working-directory: sherpa-onnx
+        run: |
+          export ANDROID_NDK=$ANDROID_NDK_LATEST_HOME
+          echo "ANDROID_NDK=$ANDROID_NDK"
+          ./build-apk-tts-engine.sh
+          ls -lh apks/
+
+      - name: Check APK contents
+        working-directory: sherpa-onnx
+        run: |
+          apk=$(ls apks/*.apk)
+          test "$(echo "$apk" | wc -l)" -eq 1
+          unzip -l "$apk" > contents.txt
+          n=$(grep -c "assets/$MODEL_DIR/espeak-ng-data/" contents.txt || true)
+          echo "espeak-ng-data files in APK: $n"
+          grep "lib/$ABI/libsherpa-onnx-jni.so" contents.txt
+          unzip -p "$apk" "lib/$ABI/libsherpa-onnx-jni.so" > jni.so
+          m=$(strings jni.so | grep -ci espeak || true)
+          echo "espeak strings in libsherpa-onnx-jni.so: $m"
+          if [ "$n" -eq 0 ] || [ "$m" -eq 0 ]; then
+            echo "::error::APK lacks espeak-ng data or library"
+            exit 1
+          fi
+
+      - name: Sign APK
+        working-directory: sherpa-onnx
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+          echo "build-tools: $bt"
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          mkdir -p ../out
+          for apk in apks/*.apk; do
+            name=$(basename "$apk")
+            "$ANDROID_HOME/build-tools/$bt/zipalign" -p -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/$bt/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.p12" \
+              --ks-key-alias "$SIGNING_KEY_ALIAS" \
+              --ks-pass env:SIGNING_KEYSTORE_PASSWORD \
+              --key-pass env:SIGNING_KEYSTORE_PASSWORD \
+              --out "../out/$name" "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/$bt/apksigner" verify --print-certs "../out/$name"
+          done
+          rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/aligned.apk"
+          ls -lh ../out
+
+      - name: Check that English is spoken (Python API, same version)
+        if: inputs.model_dir == 'matcha-icefall-zh-en'
+        run: |
+          v=$(grep "SHERPA_ONNX_VERSION" sherpa-onnx/CMakeLists.txt | head -n 1 | cut -d '"' -f 2)
+          echo "sherpa-onnx version: $v"
+          python3 -m pip install "sherpa-onnx==$v"
+          mkdir -p model && cd model
+          curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2
+          tar xf matcha-icefall-zh-en.tar.bz2
+          curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
+          cd ..
+          python3 - <<'EOF'
+          import array, wave
+          import sherpa_onnx
+
+          d = "model/matcha-icefall-zh-en"
+          config = sherpa_onnx.OfflineTtsConfig(
+              model=sherpa_onnx.OfflineTtsModelConfig(
+                  matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(
+                      acoustic_model=f"{d}/model-steps-3.onnx",
+                      vocoder="model/vocos-16khz-univ.onnx",
+                      lexicon=f"{d}/lexicon.txt",
+                      tokens=f"{d}/tokens.txt",
+                      data_dir=f"{d}/espeak-ng-data",
+                  ),
+                  num_threads=2,
+              ),
+              rule_fsts=f"{d}/phone-zh.fst,{d}/date-zh.fst,{d}/number-zh.fst",
+          )
+          assert config.validate()
+          tts = sherpa_onnx.OfflineTts(config)
+
+          def say(text, path):
+              audio = tts.generate(text, sid=0, speed=1.0)
+              pcm = array.array(
+                  "h", (max(-32768, min(32767, int(x * 32767))) for x in audio.samples)
+              )
+              with wave.open(path, "wb") as w:
+                  w.setnchannels(1)
+                  w.setsampwidth(2)
+                  w.setframerate(audio.sample_rate)
+                  w.writeframes(pcm.tobytes())
+              sec = len(audio.samples) / audio.sample_rate
+              print(f"{path}: {sec:.2f}s  <- {text}")
+              return sec
+
+          say("我最近在学习machine learning，计划去Paris欣赏埃菲尔铁塔。", "out/zh-en-mixed.wav")
+          en = say("machine learning, artificial intelligence, Paris.", "out/en-only.wav")
+          if en < 1.0:
+              raise SystemExit(f"English-only sentence produced {en:.2f}s of audio: English is not spoken")
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}
+          path: out/
+          if-no-files-found: error
