@@ -111,6 +111,15 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
      `WiFi`) and fails if any of them is skipped.
 6. Uploads the signed APK and the `.wav` files as one workflow artifact (name
    ends in `-en-lexicon` and/or `-espeak-oov` when those inputs are on).
+   Artifacts expire after 90 days.
+7. Publishes the APK and the `.wav` files as a GitHub Release (the workflow
+   has `contents: write` for this). The tag is
+   `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`, e.g.
+   `apk-v2.0.2-arm64-v8a-matcha-icefall-zh-en-en-lexicon-espeak-oov`. The
+   release notes list the inputs, this repo's commit, the run URL and the
+   APK's SHA-256. Running the same inputs again replaces the assets and notes
+   of the existing release; its tag stays on the commit of the first build,
+   so the notes are the record of which commit built the current APK.
 
 ## Signing key
 
@@ -133,7 +142,8 @@ over the previous one.
 
 ## Install on the phone
 
-1. Download the artifact from the finished workflow run and unzip it.
+1. Download the APK from the repo's **Releases** page (or the artifact zip
+   from the workflow run).
 2. Uninstall any official sherpa-onnx TTS engine APK.
 3. Install `sherpa-onnx-<version>-arm64-v8a-zho-tts-engine-matcha-icefall-zh-en.apk`.
 4. Android Settings → Text-to-speech output → choose the sherpa-onnx engine.
