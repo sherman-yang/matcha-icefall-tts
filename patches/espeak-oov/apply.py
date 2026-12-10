@@ -30,7 +30,12 @@ native:
 kotlin:
   - copies <modelDir>/espeak-ng-data from the APK assets to the app's external
     files directory (again only after the app is installed or updated) and
-    passes that absolute path as dataDir.
+    passes that absolute path as dataDir;
+  - removes the piper-phonemize library from the app (app/build.gradle.kts
+    and TtsEngine.kt). The app uses it only when usePhonemize is true, which
+    matcha-icefall-zh-en never sets; it ships its own espeak-ng, a second
+    full espeak-ng-data in the APK assets and a .so for four CPU types.
+    TtsEngine.phonemize() then throws instead of calling it.
 """
 
 import os
@@ -253,7 +258,53 @@ KOTLIN_COPY = '''
 '''
 
 
+PIPER_DEPENDENCY = (
+    "    // piper-phonemize provides the text frontend for models without a lexicon\n"
+    '    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")\n'
+)
+
+PIPER_PHONEMIZE_BODY = (
+    '        Log.i(TAG, "Phonemizer language: $voice")\n'
+    "        val result = piperPhonemizeText(text, voice)\n"
+    '            ?: throw RuntimeException("Failed to phonemize the text")\n'
+    "        try {\n"
+    "            return Array(result.numSentences) { i -> result.getPhonemes(i) }\n"
+    "        } finally {\n"
+    "            result.close()\n"
+    "        }\n"
+)
+
+
+def remove_piper_phonemize(tts_engine_kt):
+    # app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt -> app/
+    path = os.path.abspath(tts_engine_kt)
+    marker = os.sep + os.path.join("src", "main", "java") + os.sep
+    if marker not in path:
+        sys.exit(f"{path}: not under src/main/java; cannot find app/build.gradle.kts")
+    app_dir = path.split(marker)[0]
+    edit(os.path.join(app_dir, "build.gradle.kts"), PIPER_DEPENDENCY, "")
+
+    edit(path, "import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize\n", "")
+    edit(path, "import com.github.csukuangfj.piper.phonemize.piperPhonemizeText\n", "")
+    edit(
+        path,
+        "        if (usePhonemize) {\n"
+        "            // The espeak-ng-data embedded in piper-phonemize only feeds the\n"
+        "            // phonemizer; sherpa-onnx itself does not use espeak-ng anymore.\n"
+        "            piperPhonemizeInitialize(context)\n"
+        "        }\n",
+        "",
+    )
+    edit(
+        path,
+        PIPER_PHONEMIZE_BODY,
+        '        throw UnsupportedOperationException(\n'
+        '            "piper-phonemize is not included in this build (matcha-icefall-tts)")\n',
+    )
+
+
 def patch_kotlin(path):
+    remove_piper_phonemize(path)
     edit(
         path,
         "import android.util.Log\n",

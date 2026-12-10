@@ -213,6 +213,10 @@ jobs:
               echo "::error::APK still has the model's full espeak-ng-data"
               exit 1
             fi
+            if grep -qE "libpiper-phonemize-jni\.so| assets/espeak-ng-data/" contents.txt; then
+              echo "::error::APK still contains the piper-phonemize library or its espeak-ng-data"
+              exit 1
+            fi
           fi
 
       - name: Sign APK

@@ -76,9 +76,17 @@ lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
     asks espeak-ng, and only then skips it;
   - `build-android-*.sh`: turns off the espeak-ng / piper-phonemize
     executables and tests.
-- `apply.py kotlin TtsEngine.kt`: copies `<modelDir>/espeak-ng-data` from the
-  APK assets to the app's external files directory (again only after an
-  install or update) and passes that absolute path as `dataDir`.
+- `apply.py kotlin TtsEngine.kt`:
+  - copies `<modelDir>/espeak-ng-data` from the APK assets to the app's
+    external files directory (again only after an install or update) and
+    passes that absolute path as `dataDir`;
+  - removes the piper-phonemize library (`com.github.csukuangfj.piper-phonemize`)
+    from `app/build.gradle.kts` and `TtsEngine.kt`. The upstream app uses it
+    only when `usePhonemize` is true, which matcha-icefall-zh-en never sets;
+    it brought its own espeak-ng, a second full `espeak-ng-data` in the APK
+    assets and `libpiper-phonemize-jni.so` for four CPU types (in the 2.0.2
+    APK: 17.1 MB of espeak-ng-data in two copies, about 3.5 MB of `.so`).
+    `TtsEngine.phonemize()` now throws `UnsupportedOperationException`.
 
 ### Versions
 
@@ -154,7 +162,9 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
    has English (`||`) entries; with `espeak_oov` or without
    `english_lexicon`, that it contains `espeak-ng-data/` and the JNI library
    references espeak; with `espeak_oov`, that the data is the English-only set
-   (`en_dict` present, `cmn_dict` absent).
+   (`en_dict` present, `cmn_dict` absent) and that neither
+   `libpiper-phonemize-jni.so` nor a top-level `assets/espeak-ng-data/` is
+   left.
 4. Signs the APK with `zipalign` + `apksigner` from the runner's Android
    build-tools, using this repo's signing key.
 5. For `matcha-icefall-zh-en`:
