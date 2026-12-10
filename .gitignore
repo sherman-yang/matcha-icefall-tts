@@ -10,3 +10,6 @@ signing/
 # Downloaded build outputs
 *.apk
 *.wav
+
+# Downloaded APKs and listening files
+dist/

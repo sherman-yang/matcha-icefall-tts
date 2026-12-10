@@ -1,0 +1,6 @@
+上周我们团队开了一个很长的meeting，主要讨论下个季度的roadmap。产品经理先做了一个presentation，介绍了用户反馈，然后engineering manager说，我们需要把backend从monolith迁移到microservices，并且用Kubernetes来做deployment。大家都同意先做一个proof of concept，下个月再review一次结果，如果performance和stability都没有问题，就正式上线。
+I have been learning English for many years, but I still find some words difficult to pronounce, especially when they come from other languages. 比如说，restaurant、entrepreneur、colonel这些词，拼写和发音差别很大。我的老师建议我多听podcast，多看纪录片，遇到不认识的单词就查dictionary，并且大声朗读，慢慢地就能找到感觉了。
+去年夏天我们全家去欧洲旅行，第一站是London，我们参观了British Museum和Westminster Abbey，还在Thames河边散步。然后我们坐Eurostar去了Paris，在Louvre看到了Mona Lisa，晚上去了Eiffel Tower。最后一站是Barcelona，Sagrada Familia真的非常壮观，孩子们说这是他们见过最beautiful的建筑。
+现在很多人用ChatGPT、Claude或者Gemini来帮忙写email和代码。有一次我让AI帮我写一个Python script，用来处理Excel表格里的数据，结果它生成的代码一次就跑通了。不过我的同事提醒我，artificial intelligence生成的内容不一定准确，重要的东西一定要自己double check，尤其是涉及到security和privacy的部分。
+The weather forecast says it will be sunny tomorrow morning, but there might be thunderstorms in the afternoon. 所以如果你打算去爬山，最好早点出发，记得带上water bottle、sunscreen和一件light jacket。另外，山顶的temperature可能比山下低好几度，风也比较大，下山的时候要特别注意安全。
+我的手机是一台旧的Android phone，最近越来越慢，打开WhatsApp和YouTube都要等很久。我试过清理cache，也卸载了一些不常用的app，但是效果不明显。朋友建议我恢复factory settings，或者干脆换一台新手机，比如iPhone或者Samsung Galaxy，不过我还是想再坚持一年，等到明年秋天再说。

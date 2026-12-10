@@ -3,7 +3,8 @@
 
 sherpa-onnx 2.0 removed espeak-ng; its zh-en frontend drops every word that is
 not in the lexicon ("OOV word skipped"). This patch adds espeak-ng back for
-those words only. Words in the lexicon are looked up as before.
+those words only. Words in the lexicon are looked up as before. It also
+rewrites common symbols in mixed Chinese/English text into words.
 
 Usage:
   apply.py native SHERPA_ONNX_DIR   # C++ / CMake / Android build scripts
@@ -14,13 +15,15 @@ is missing, so a new upstream release that moved the code stops the build
 instead of producing an APK without the fallback.
 
 native:
-  - restores cmake/espeak-ng-for-piper.cmake and cmake/piper-phonemize.cmake
-    (as they were before upstream commit 0b3647632) and includes them when TTS
-    is enabled; links piper_phonemize into sherpa-onnx-core;
-  - adds sherpa-onnx/csrc/espeak-oov.{h,cc};
+  - adds cmake/espeak-ng-for-piper.cmake (upstream espeak-ng, pinned to a
+    commit) and cmake/piper-phonemize.cmake (as before upstream sherpa-onnx
+    commit 0b3647632), includes them when TTS is enabled and links
+    piper_phonemize into sherpa-onnx-core;
+  - adds sherpa-onnx/csrc/espeak-oov.{h,cc} and zh-en-symbols.{h,cc};
   - offline-tts-matcha-impl.h: initializes espeak-ng when the matcha
-    data_dir is set, and at the OOV branches of TokenizeFromLexiconStr first
-    tries the IPA (||) lexicon, then espeak-ng, before skipping the word;
+    data_dir is set; when it is, NormalizeText first applies the symbol
+    rules of zh-en-symbols.h; at the OOV branches of TokenizeFromLexiconStr
+    it tries the IPA (||) lexicon, then espeak-ng, before skipping the word;
   - build-android-*.sh: turns off the piper-phonemize / espeak-ng executables
     and tests.
 
@@ -83,7 +86,8 @@ def patch_native(root):
     edit(
         os.path.join(csrc, "CMakeLists.txt"),
         "    offline-tts.cc\n    sentence-piece-tokenizer.cc\n",
-        "    offline-tts.cc\n    espeak-oov.cc\n    sentence-piece-tokenizer.cc\n",
+        "    offline-tts.cc\n    espeak-oov.cc\n    zh-en-symbols.cc\n"
+        "    sentence-piece-tokenizer.cc\n",
     )
     edit(
         os.path.join(csrc, "CMakeLists.txt"),
@@ -94,7 +98,7 @@ def patch_native(root):
         "endif()\n",
     )
 
-    for name in ("espeak-oov.h", "espeak-oov.cc"):
+    for name in ("espeak-oov.h", "espeak-oov.cc", "zh-en-symbols.h", "zh-en-symbols.cc"):
         shutil.copyfile(os.path.join(HERE, name), os.path.join(csrc, name))
 
     # 2. Matcha frontend.
@@ -104,6 +108,25 @@ def patch_native(root):
         '#include "sherpa-onnx/csrc/file-utils.h"\n',
         '#include "sherpa-onnx/csrc/espeak-oov.h"\n'
         '#include "sherpa-onnx/csrc/file-utils.h"\n',
+    )
+    edit(
+        impl,
+        '#include "sherpa-onnx/csrc/vocoder.h"\n',
+        '#include "sherpa-onnx/csrc/vocoder.h"\n'
+        '#include "sherpa-onnx/csrc/zh-en-symbols.h"\n',
+    )
+    edit(
+        impl,
+        "    if (!tn_list_.empty()) {\n      for (const auto &tn : tn_list_) {\n"
+        "        result = tn->Normalize(result);\n",
+        "    if (espeak_oov_) {\n"
+        "      result = NormalizeSymbolsZhEn(result);\n"
+        "      if (debug) {\n"
+        "        SHERPA_ONNX_LOGE(\"After symbol rules: %s\", result.c_str());\n"
+        "      }\n"
+        "    }\n\n"
+        "    if (!tn_list_.empty()) {\n      for (const auto &tn : tn_list_) {\n"
+        "        result = tn->Normalize(result);\n",
     )
     edit(
         impl,

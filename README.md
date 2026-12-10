@@ -13,13 +13,25 @@ English words were converted to phonemes by espeak-ng (the model ships
 `0b3647632`, PR #4055), and the official 2.x APK loads only the model's own
 lexicon, so it skips every English word.
 
-Three ways to get English back, all supported by the workflow:
+Ways to get English back, all supported by the workflow:
 
 | Build | English comes from | Words not covered |
 |---|---|---|
-| `ref=v1.13.8` | espeak-ng, built into v1.13.8 | none: espeak reads any spelling |
-| `ref=v2.0.2` (or later), `english_lexicon=true` | upstream `lexicon-en-us.txt`, converted and merged into the model's `lexicon.txt` | skipped (names, rare words, typos, hyphenated words without their own entry) |
-| `ref=v2.0.2` (or later), `english_lexicon=true`, `espeak_oov=true` | the lexicon first; espeak-ng (patched back in) for words not in it | none: espeak reads any spelling |
+| **`ref=v2.0.4`, `espeak_oov=true`, `english_lexicon=false` (recommended)** | espeak-ng (patched back in, pinned to the latest upstream commit) for every English word | none: espeak reads any spelling |
+| `ref=v1.13.8` | espeak-ng, built into v1.13.8 | none |
+| `ref=v2.0.x`, `english_lexicon=true` | upstream `lexicon-en-us.txt`, converted and merged into the model's `lexicon.txt` | skipped (names, rare words, typos, hyphenated words without their own entry) |
+| `ref=v2.0.x`, `english_lexicon=true`, `espeak_oov=true` | the lexicon first; espeak-ng for words not in it | none |
+
+Why the recommended build leaves out the English lexicon (measured on macOS
+with the patched v2.0.4 CLI, 2026-12-10):
+
+- For words that are in `lexicon-en-us.txt`, the lexicon and espeak-ng give
+  the model the same phonemes: identical on 2,600 words (600 frequent, 2,000
+  random). The lexicon was evidently generated with the same espeak-ng.
+- The merged lexicon raises peak memory from about 270 MB to 349 MB and adds
+  0.3–0.4 s to each load; espeak-ng itself adds 1–3 MB.
+- The lexicon matches the old espeak-ng fork; with the latest espeak-ng its
+  "or" words (record, performance, …) would differ from espeak's output.
 
 ## English lexicon for sherpa-onnx 2.x
 
@@ -46,25 +58,62 @@ Lookups are case-insensitive, so `US` and `us` share one pronunciation.
 
 `patches/espeak-oov/apply.py` patches the runner's copy of sherpa-onnx 2.x so
 that the matcha zh-en frontend sends English words that are not in the
-lexicon to espeak-ng instead of skipping them:
+lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
 
 - `apply.py native SHERPA_ONNX_DIR`:
-  - restores `cmake/espeak-ng-for-piper.cmake` and `cmake/piper-phonemize.cmake`
-    (copies in `patches/espeak-oov/cmake/`, as they were before upstream commit
-    `0b3647632`), includes them when TTS is enabled and links `piper_phonemize`
-    into `sherpa-onnx-core`;
+  - adds `cmake/espeak-ng-for-piper.cmake` and `cmake/piper-phonemize.cmake`
+    (copies in `patches/espeak-oov/cmake/`), includes them when TTS is
+    enabled and links `piper_phonemize` into `sherpa-onnx-core`;
   - adds `sherpa-onnx/csrc/espeak-oov.{h,cc}`: initializes espeak-ng with the
     matcha `data_dir`, phonemizes one word with voice `en-us`, and applies the
     same replacement table as `scripts/add-english-lexicon.py`;
-  - `offline-tts-matcha-impl.h`: when `data_dir` is set, initializes espeak-ng;
-    at the two "OOV word skipped" branches of `TokenizeFromLexiconStr` it first
-    looks the word up in the IPA (`||`) lexicon (so parts of hyphenated words
-    find their English entries), then asks espeak-ng, and only then skips it;
+  - adds `sherpa-onnx/csrc/zh-en-symbols.{h,cc}` (Chinese symbol rules, below);
+  - `offline-tts-matcha-impl.h`: when `data_dir` is set, initializes espeak-ng
+    and applies the symbol rules at the start of `NormalizeText` (before the
+    rule FSTs); at the two "OOV word skipped" branches of
+    `TokenizeFromLexiconStr` it first looks the word up in the IPA (`||`)
+    lexicon (so parts of hyphenated words find their English entries), then
+    asks espeak-ng, and only then skips it;
   - `build-android-*.sh`: turns off the espeak-ng / piper-phonemize
     executables and tests.
 - `apply.py kotlin TtsEngine.kt`: copies `<modelDir>/espeak-ng-data` from the
   APK assets to the app's external files directory (again only after an
   install or update) and passes that absolute path as `dataDir`.
+
+### Versions
+
+| Component | Version | Why |
+|---|---|---|
+| espeak-ng | upstream `espeak-ng/espeak-ng` master `5790a03` (2026-12-10), pinned with SHA-256 in `patches/espeak-oov/cmake/espeak-ng-for-piper.cmake` | Latest. Compared with the fork sherpa-onnx 1.x used (`csukuangfj/espeak-ng` `ed530aa`, based on `rhasspy/espeak-ng`, which branched from upstream on 2023-05-20), 66 of 2,000 random words change, all `oɹ` → `ɔɹ` (record, performance, California); the model's English phoneme set (gruut en-us) has `ɔ` and no plain `o`. |
+| piper-phonemize | `csukuangfj/piper-phonemize` `f3ff95a` | v1.6.1 has the same `src/phonemize.cpp`, but its CMake fetches its own copy of the old espeak-ng fork, which conflicts with the pinned espeak-ng. |
+| espeak-ng-data | built from the pinned espeak-ng by `scripts/build-espeak-ng-data.sh`, English only | The library and its compiled data must match, so the model's own `espeak-ng-data` (from the old fork) is replaced. |
+
+`scripts/build-espeak-ng-data.sh OUT_DIR` reads the URL and SHA-256 from the
+CMake file, builds espeak-ng and copies the 7 files voice `en-us` needs:
+`phontab`, `phonindex`, `phondata`, `intonations`, `en_dict`, `lang/gmw/en`,
+`lang/gmw/en-US` (0.9 MB instead of 30.2 MB for all languages). Chinese is
+read from the model's own lexicon, so no other language data is used; the
+trimmed data gave identical output to the full data on 2,000 words, 20
+sentences and 6 passages.
+
+### Chinese symbol rules
+
+`NormalizeSymbolsZhEn` (in `zh-en-symbols.cc`) runs before the rule FSTs, in
+this order:
+
+| Input | Becomes | Then read as |
+|---|---|---|
+| emoji, pictographs, flags, dingbats (★ ✓), variation selectors | removed | — |
+| e-mail `a@b.com` | `a at b dot com` (`_` underscore, `-` dash, `+` plus) | English |
+| `https://x.io/a_b`, `www.…` | scheme dropped; `.` dot, `/` slash, `_` underscore, `-` dash, `:` colon | English |
+| `¥100`, `￥100` | `100元` | 一百元 |
+| other `¥` / `￥` | `元` | 元 |
+| `50%`, `50％` | `百分之50` | 百分之五十 |
+| `℃`, `℉` | `摄氏度`, `华氏度` | — |
+
+Other symbols still go to espeak-ng and are read as English words (`#` hash,
+`©` copyright, `→` right arrow). A single letter is read by its letter name,
+including the English article "a".
 
 Every edit is anchored on exact upstream text and stops the build if the
 anchor is missing, so a new upstream release that moved the code fails loudly
@@ -87,15 +136,18 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
    and one ABI are built, and, with `english_lexicon`, so that
    `scripts/add-english-lexicon.py` runs on the model right after it is
    unpacked into the APK assets. With `espeak_oov`, `patches/espeak-oov` is
-   applied to the native code before the build, `espeak-ng-data` is kept in
-   the APK, and `TtsEngine.kt` is patched after the build script's own
+   applied to the native code before the build,
+   `scripts/build-espeak-ng-data.sh` builds the English-only
+   `espeak-ng-data`, which replaces the model's own copy in the APK assets,
+   and `TtsEngine.kt` is patched after the build script's own
    `git checkout .`.
 2. Runs upstream's `build-apk-tts-engine.sh` with the runner's preinstalled
    Android NDK (`$ANDROID_NDK_LATEST_HOME`).
 3. Checks the APK: with `english_lexicon`, that `assets/<model>/lexicon.txt`
    has English (`||`) entries; with `espeak_oov` or without
    `english_lexicon`, that it contains `espeak-ng-data/` and the JNI library
-   references espeak.
+   references espeak; with `espeak_oov`, that the data is the English-only set
+   (`en_dict` present, `cmn_dict` absent).
 4. Signs the APK with `zipalign` + `apksigner` from the runner's Android
    build-tools, using this repo's signing key.
 5. For `matcha-icefall-zh-en`:
@@ -108,9 +160,16 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
      `sherpa-onnx-offline-tts` for Linux from the patched source with shared
      libraries, as in the APK (`libonnxruntime.so` separate; a fully static
      x86_64 build crashed with `free(): invalid pointer`), and runs
-     `scripts/check-english-cli.py`, which adds a third sentence of words that
-     are not in the English lexicon (`ChatGPT`, `iPhone`, `Kubernetes`,
-     `WiFi`) and fails if any of them is skipped.
+     `scripts/check-english-cli.py` with the English-only `espeak-ng-data`. It
+     reads an English-only sentence, a sentence of words not in the English
+     lexicon (`ChatGPT`, `Kubernetes`, …), a symbol sentence, and every line
+     of `tests/zh-en-sentences.txt` (20 mixed sentences) and
+     `tests/zh-en-passages.txt` (6 long passages). It fails if any token with
+     an English letter is skipped, if the English-only audio is shorter than
+     1 second, or if the symbol sentence does not read as 一百元, 百分之五十,
+     二十五摄氏度, "at" and "dot" with the emoji removed. It writes
+     `en-only.wav`, `en-oov.wav`, `symbols.wav`, `test-sentences.wav` and
+     `test-passages.wav`.
 6. Uploads the signed APK and the `.wav` files as one workflow artifact (name
    ends in `-en-lexicon` and/or `-espeak-oov` when those inputs are on).
    Artifacts expire after 90 days.
@@ -118,8 +177,8 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
    has `contents: write` for this). The tag is
    `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`, e.g.
    `apk-v2.0.2-arm64-v8a-matcha-icefall-zh-en-en-lexicon-espeak-oov`. The
-   release notes list the inputs, this repo's commit, the run URL and the
-   APK's SHA-256. Running the same inputs again replaces the assets and notes
+   release notes list the inputs, the espeak-ng source (with `espeak_oov`),
+   this repo's commit, the run URL and the APK's SHA-256. Running the same inputs again replaces the assets and notes
    of the existing release; its tag stays on the commit of the first build,
    so the notes are the record of which commit built the current APK.
 

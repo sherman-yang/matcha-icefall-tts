@@ -86,6 +86,10 @@ jobs:
       - name: Install Python dependencies
         run: python3 -m pip install --upgrade pip jinja2 iso639-lang
 
+      - name: Build English-only espeak-ng-data (espeak-oov)
+        if: inputs.espeak_oov
+        run: self/scripts/build-espeak-ng-data.sh "$RUNNER_TEMP/espeak-ng-data"
+
       - name: Download upstream English lexicon
         if: inputs.english_lexicon
         run: |
@@ -145,12 +149,13 @@ jobs:
               )
               s = s.replace(anchor, hook + anchor)
 
-          # espeak-oov: keep espeak-ng-data in the APK and patch TtsEngine.kt
-          # after the template's `git checkout .` (which reverts it).
+          # espeak-oov: replace the model's espeak-ng-data with the English-only
+          # data built for the pinned espeak-ng, and patch TtsEngine.kt after
+          # the template's `git checkout .` (which reverts it).
           if os.environ["ESPEAK_OOV"] == "true":
               rm_line = "rm -rf $model_dir/espeak-ng-data\n"
               assert s.count(rm_line) == 1, "espeak-ng-data rm line not found exactly once"
-              s = s.replace(rm_line, "")
+              s = s.replace(rm_line, rm_line + 'cp -R "$ESPEAK_NG_DATA" $model_dir/espeak-ng-data\n')
               anchor = (
                   "git checkout .\n"
                   "pushd android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine\n"
@@ -172,6 +177,7 @@ jobs:
           export ADD_EN_LEXICON="$GITHUB_WORKSPACE/self/scripts/add-english-lexicon.py"
           export EN_LEXICON_FILE="$RUNNER_TEMP/lexicon-en-us.txt"
           export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
+          export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
           ./build-apk-tts-engine.sh
           ls -lh apks/
 
@@ -198,6 +204,13 @@ jobs:
             echo "espeak strings in libsherpa-onnx-jni.so: $m"
             if [ "$n" -eq 0 ] || [ "$m" -eq 0 ]; then
               echo "::error::APK lacks espeak-ng data or library"
+              exit 1
+            fi
+          fi
+          if [ "$ESPEAK_OOV" = "true" ]; then
+            grep "assets/$MODEL_DIR/espeak-ng-data/en_dict" contents.txt
+            if grep -q "assets/$MODEL_DIR/espeak-ng-data/cmn_dict" contents.txt; then
+              echo "::error::APK still has the model's full espeak-ng-data"
               exit 1
             fi
           fi
@@ -284,7 +297,7 @@ jobs:
             python3 self/scripts/add-english-lexicon.py "$d/lexicon.txt" "$d/tokens.txt" "$RUNNER_TEMP/lexicon-en-us.txt"
           fi
           python3 self/scripts/check-english-cli.py cli-build/bin/sherpa-onnx-offline-tts \
-            "$d" model/vocos-16khz-univ.onnx "$PWD/$d/espeak-ng-data" out
+            "$d" model/vocos-16khz-univ.onnx "$RUNNER_TEMP/espeak-ng-data" out
 
       - uses: actions/upload-artifact@v4
         with:
@@ -312,6 +325,10 @@ jobs:
             echo "| abi | \`$ABI\` |"
             echo "| english_lexicon | \`$ENGLISH_LEXICON\` |"
             echo "| espeak_oov | \`$ESPEAK_OOV\` |"
+            if [ "$ESPEAK_OOV" = "true" ]; then
+              espeak_url=$(sed -n -E 's/^ *set\(espeak_ng_URL +"(https:[^"]+)"\).*/\1/p' ../self/patches/espeak-oov/cmake/espeak-ng-for-piper.cmake | head -n 1)
+              echo "| espeak-ng source | $espeak_url |"
+            fi
             echo "| this repo commit | \`$GITHUB_SHA\` |"
             echo
             echo "APK SHA-256: \`$sha\`"

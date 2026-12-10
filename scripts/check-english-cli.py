@@ -1,30 +1,44 @@
 #!/usr/bin/env python3
-"""Check English with a sherpa-onnx-offline-tts binary built from patched source.
+"""Check a sherpa-onnx-offline-tts binary built with the espeak-oov patch.
 
 Used for builds with the espeak-oov patch, which the PyPI wheel does not have.
-Synthesizes three sentences with matcha-icefall-zh-en and writes them to
-OUT_DIR:
+Synthesizes, with matcha-icefall-zh-en:
 
-  zh-en-mixed.wav  mixed Chinese + English
-  en-only.wav      English words that are in the lexicon
-  en-oov.wav       English words that are not in the upstream English lexicon
+  - every line of tests/zh-en-sentences.txt and tests/zh-en-passages.txt;
+  - an English-only sentence of words that are in the upstream English lexicon;
+  - an English sentence of words that are not (ChatGPT, Kubernetes, ...);
+  - a sentence of symbols handled by the patch's Chinese symbol rules.
 
-Fails if the English-only sentence yields less than 1 second of audio, or if
-sherpa-onnx logs any "OOV word skipped" line for the en-oov sentence (that
-sentence must be read through the espeak-ng fallback).
+Fails if:
+  - the binary fails on any line;
+  - sherpa-onnx logs "OOV word skipped" for any token that contains an ASCII
+    letter (English must never be skipped);
+  - the English-only sentence yields less than 1 second of audio;
+  - the symbol sentence, after the symbol rules and the rule FSTs, does not
+    contain each expected reading (一百元, 百分之五十, 二十五摄氏度, " at ",
+    " dot "), or still contains the emoji.
+
+Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav,
+test-sentences.wav and test-passages.wav (each line, 0.8 s apart).
 
 Usage:
   check-english-cli.py BINARY MODEL_DIR VOCODER DATA_DIR OUT_DIR
 """
 
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import wave
 
-MIXED = "我最近在学习machine learning，计划去Paris欣赏埃菲尔铁塔。"
+HERE = os.path.dirname(os.path.abspath(__file__))
+TESTS = os.path.join(HERE, "..", "tests")
+
 EN_ONLY = "machine learning, artificial intelligence, Paris."
 EN_OOV = "ChatGPT runs on my iPhone, Kubernetes and WiFi."
+SYMBOLS = "价格¥100，涨幅50%，温度25℃，邮箱 a@b.com，网址 https://x.io/a_b 😀"
+SYMBOL_EXPECT = ["一百元", "百分之五十", "二十五摄氏度", " at ", " dot "]
 MIN_EN_SECONDS = 1.0
 
 
@@ -33,9 +47,10 @@ def main() -> None:
         sys.exit(__doc__)
     binary, d, vocoder, data_dir, out_dir = sys.argv[1:]
     os.makedirs(out_dir, exist_ok=True)
+    work = tempfile.mkdtemp()
+    failures = []
 
-    def say(text: str, name: str):
-        path = os.path.join(out_dir, name)
+    def say(text, path):
         cmd = [
             binary,
             f"--matcha-acoustic-model={d}/model-steps-3.onnx",
@@ -49,28 +64,65 @@ def main() -> None:
             f"--output-filename={path}",
             text,
         ]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
         log = r.stdout + r.stderr
         if r.returncode != 0:
             print(log[-4000:])
-            sys.exit(f"sherpa-onnx-offline-tts failed for {name}")
+            sys.exit(f"sherpa-onnx-offline-tts failed for: {text[:60]}")
         with wave.open(path) as w:
             sec = w.getnframes() / w.getframerate()
-        skipped = [l for l in log.splitlines() if "OOV word skipped" in l]
-        espeak = [l for l in log.splitlines() if "espeak-ng OOV:" in l]
-        print(f"{name}: {sec:.2f}s, OOV skipped {len(skipped)}, espeak-ng {len(espeak)}  <- {text}")
-        for l in skipped + espeak:
-            print("   ", l.strip())
-        return sec, skipped
+        skipped = re.findall(r"OOV word skipped: '([^']*)'", log)
+        english_skipped = [w for w in skipped if re.search(r"[A-Za-z]", w)]
+        espeak = len(re.findall(r"espeak-ng OOV:", log))
+        normalized = re.findall(r"After normalizing: (.*)", log)
+        final_text = normalized[-1] if normalized else ""
+        print(f"{os.path.basename(path)}: {sec:.2f}s, espeak-ng {espeak}, "
+              f"skipped {skipped}  <- {text[:50]}")
+        if english_skipped:
+            failures.append(f"English skipped {english_skipped} in: {text[:60]}")
+        return sec, final_text
 
-    say(MIXED, "zh-en-mixed.wav")
-    en, _ = say(EN_ONLY, "en-only.wav")
-    _, oov_skipped = say(EN_OOV, "en-oov.wav")
+    def concat(paths, out):
+        frames, params = b"", None
+        for p in paths:
+            with wave.open(p) as w:
+                if params is None:
+                    params = w.getparams()
+                frames += w.readframes(w.getnframes())
+                frames += b"\x00\x00" * int(params.framerate * 0.8)
+        with wave.open(out, "wb") as w:
+            w.setparams(params)
+            w.writeframes(frames)
 
+    en, _ = say(EN_ONLY, os.path.join(out_dir, "en-only.wav"))
     if en < MIN_EN_SECONDS:
-        sys.exit(f"English-only sentence produced {en:.2f}s of audio: English is not spoken")
-    if oov_skipped:
-        sys.exit("words missing from the lexicon were skipped: espeak-ng fallback is not working")
+        failures.append(f"English-only sentence produced {en:.2f}s of audio")
+    say(EN_OOV, os.path.join(out_dir, "en-oov.wav"))
+
+    _, sym_text = say(SYMBOLS, os.path.join(out_dir, "symbols.wav"))
+    print(f"    symbol sentence after normalization: {sym_text}")
+    for want in SYMBOL_EXPECT:
+        if want not in sym_text:
+            failures.append(f"symbol sentence lacks {want!r}: {sym_text}")
+    if "😀" in sym_text:
+        failures.append("emoji was not removed from the symbol sentence")
+
+    for name in ("sentences", "passages"):
+        lines = open(os.path.join(TESTS, f"zh-en-{name}.txt"),
+                     encoding="utf-8").read().splitlines()
+        paths = []
+        for i, line in enumerate(lines, 1):
+            p = os.path.join(work, f"{name}-{i}.wav")
+            say(line, p)
+            paths.append(p)
+        concat(paths, os.path.join(out_dir, f"test-{name}.wav"))
+
+    if failures:
+        print("FAILED:")
+        for f in failures:
+            print("  " + f)
+        sys.exit(1)
+    print("All English and symbol checks passed.")
 
 
 if __name__ == "__main__":

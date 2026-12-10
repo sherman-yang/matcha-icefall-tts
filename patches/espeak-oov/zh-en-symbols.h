@@ -1,0 +1,32 @@
+// sherpa-onnx/csrc/zh-en-symbols.h
+//
+// Rewrites symbols in mixed Chinese/English text into words before text
+// normalization, for the matcha-icefall-zh-en model. Added by the
+// matcha-icefall-tts build patch (patches/espeak-oov); not part of upstream
+// sherpa-onnx.
+
+#ifndef SHERPA_ONNX_CSRC_ZH_EN_SYMBOLS_H_
+#define SHERPA_ONNX_CSRC_ZH_EN_SYMBOLS_H_
+
+#include <string>
+
+namespace sherpa_onnx {
+
+// Applied in this order:
+//   1. emoji, pictographs, flags, dingbats, variation selectors and ZWJ
+//      are removed;
+//   2. e-mail addresses: '@' -> " at ", '.' -> " dot ", '_' -> " underscore ",
+//      '-' -> " dash ", '+' -> " plus ";
+//   3. http(s):// and www. URLs: the scheme is dropped, then '.' -> " dot ",
+//      '/' -> " slash ", '_' -> " underscore ", '-' -> " dash ",
+//      ':' -> " colon ", other punctuation -> " ";
+//   4. ¥ / ￥ before a number -> the number + 元 (¥100 -> 100元);
+//      any other ¥ / ￥ -> 元;
+//   5. a number followed by % or ％ -> 百分之 + the number (50% -> 百分之50);
+//   6. ℃ -> 摄氏度, ℉ -> 华氏度.
+// Digits are left as digits; the model's rule FSTs turn them into Chinese.
+std::string NormalizeSymbolsZhEn(const std::string &text);
+
+}  // namespace sherpa_onnx
+
+#endif  // SHERPA_ONNX_CSRC_ZH_EN_SYMBOLS_H_

@@ -1,8 +1,12 @@
+# espeak-ng for the espeak-oov patch: upstream espeak-ng/espeak-ng, pinned to
+# master commit 5790a03d44774e3dcc7f6c4bff81ed2e663cece4 (2026-12-10).
+# scripts/build-espeak-ng-data.sh reads the URL and hash below to build the
+# matching espeak-ng-data, so keep both in this exact form.
 function(download_espeak_ng_for_piper)
   include(FetchContent)
 
-  set(espeak_ng_URL  "https://github.com/csukuangfj/espeak-ng/archive/ed530aa113046142eb5115cf2fc9157854d0ffe1.zip")
-  set(espeak_ng_HASH "SHA256=e4e262cbe34f7fe21f91f1ba3397f2728e1f30eafbae7853f2b753a9ed13f0dd")
+  set(espeak_ng_URL  "https://github.com/espeak-ng/espeak-ng/archive/5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip")
+  set(espeak_ng_HASH "SHA256=cd94682932a2c191dbbbb9f8fdacc5d4b0eea40aa62d1f2b87cdeaea1e74a134")
 
   set(BUILD_ESPEAK_NG_TESTS OFF CACHE BOOL "" FORCE)
   set(USE_ASYNC OFF CACHE BOOL "" FORCE)
@@ -18,13 +22,12 @@ function(download_espeak_ng_for_piper)
   endif()
 
   # If you don't have access to the Internet,
-  # please pre-download kaldi-decoder
+  # please pre-download espeak-ng
   set(possible_file_locations
-    $ENV{HOME}/Downloads/espeak-ng-ed530aa113046142eb5115cf2fc9157854d0ffe1.zip
-    ${CMAKE_SOURCE_DIR}/espeak-ng-ed530aa113046142eb5115cf2fc9157854d0ffe1.zip
-    ${CMAKE_BINARY_DIR}/espeak-ng-ed530aa113046142eb5115cf2fc9157854d0ffe1.zip
-    /tmp/espeak-ng-ed530aa113046142eb5115cf2fc9157854d0ffe1.zip
-    /star-fj/fangjun/download/github/espeak-ng-ed530aa113046142eb5115cf2fc9157854d0ffe1.zip
+    $ENV{HOME}/Downloads/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
+    ${CMAKE_SOURCE_DIR}/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
+    ${CMAKE_BINARY_DIR}/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
+    /tmp/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
   )
 
   foreach(f IN LISTS possible_file_locations)
