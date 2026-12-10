@@ -84,12 +84,13 @@ lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
 
 | Component | Version | Why |
 |---|---|---|
-| espeak-ng | upstream `espeak-ng/espeak-ng` master `5790a03` (2026-12-10), pinned with SHA-256 in `patches/espeak-oov/cmake/espeak-ng-for-piper.cmake` | Latest. Compared with the fork sherpa-onnx 1.x used (`csukuangfj/espeak-ng` `ed530aa`, based on `rhasspy/espeak-ng`, which branched from upstream on 2023-05-20), 66 of 2,000 random words change, all `oɹ` → `ɔɹ` (record, performance, California); the model's English phoneme set (gruut en-us) has `ɔ` and no plain `o`. |
+| espeak-ng | upstream `espeak-ng/espeak-ng` master `5790a03` (2026-12-10), pinned by git commit in `patches/espeak-oov/cmake/espeak-ng-for-piper.cmake` (fetched with `git fetch --depth 1` and verified with `git rev-parse HEAD`; GitHub's generated zip for a commit is not byte-identical everywhere, so its SHA-256 cannot be pinned) | Latest. Compared with the fork sherpa-onnx 1.x used (`csukuangfj/espeak-ng` `ed530aa`, based on `rhasspy/espeak-ng`, which branched from upstream on 2023-05-20), 66 of 2,000 random words change, all `oɹ` → `ɔɹ` (record, performance, California); the model's English phoneme set (gruut en-us) has `ɔ` and no plain `o`. |
 | piper-phonemize | `csukuangfj/piper-phonemize` `f3ff95a` | v1.6.1 has the same `src/phonemize.cpp`, but its CMake fetches its own copy of the old espeak-ng fork, which conflicts with the pinned espeak-ng. |
 | espeak-ng-data | built from the pinned espeak-ng by `scripts/build-espeak-ng-data.sh`, English only | The library and its compiled data must match, so the model's own `espeak-ng-data` (from the old fork) is replaced. |
 
-`scripts/build-espeak-ng-data.sh OUT_DIR` reads the URL and SHA-256 from the
-CMake file, builds espeak-ng and copies the 7 files voice `en-us` needs:
+`scripts/build-espeak-ng-data.sh OUT_DIR` reads the repository and commit from
+the CMake file, fetches and verifies that commit, builds espeak-ng and copies
+the 7 files voice `en-us` needs:
 `phontab`, `phonindex`, `phondata`, `intonations`, `en_dict`, `lang/gmw/en`,
 `lang/gmw/en-US` (0.9 MB instead of 30.2 MB for all languages). Chinese is
 read from the model's own lexicon, so no other language data is used; the
@@ -104,12 +105,18 @@ this order:
 | Input | Becomes | Then read as |
 |---|---|---|
 | emoji, pictographs, flags, dingbats (★ ✓), variation selectors | removed | — |
-| e-mail `a@b.com` | `a at b dot com` (`_` underscore, `-` dash, `+` plus) | English |
-| `https://x.io/a_b`, `www.…` | scheme dropped; `.` dot, `/` slash, `_` underscore, `-` dash, `:` colon | English |
+| e-mail `a@b.com` | `A at B dot com` (`_` underscore, `-` dash, `+` plus) | English |
+| `https://x.io/a_b`, `www.…` | `X dot I O slash A underscore B` (scheme dropped; `:` colon) | English |
 | `¥100`, `￥100` | `100元` | 一百元 |
 | other `¥` / `￥` | `元` | 元 |
 | `50%`, `50％` | `百分之50` | 百分之五十 |
 | `℃`, `℉` | `摄氏度`, `华氏度` | — |
+| runs of spaces; spaces next to Chinese or sentence punctuation | one space; removed | (no extra pauses) |
+
+In e-mail addresses and URLs, parts of one or two letters (`a`, `io`, `cn`,
+`ca`, `uk`, `ai`) and `edu` are spelled letter by letter; longer parts (`com`,
+`net`, `org`, `gov`, names) are read as words. Bare domains without
+`http(s)://` or `www.` (e.g. `x.io`) are not treated as URLs.
 
 Other symbols still go to espeak-ng and are read as English words (`#` hash,
 `©` copyright, `→` right arrow). A single letter is read by its letter name,
@@ -167,7 +174,8 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
      `tests/zh-en-passages.txt` (6 long passages). It fails if any token with
      an English letter is skipped, if the English-only audio is shorter than
      1 second, or if the symbol sentence does not read as 一百元, 百分之五十,
-     二十五摄氏度, "at" and "dot" with the emoji removed. It writes
+     二十五摄氏度, "A at B dot com" and "X dot I O slash A underscore B" with
+     the emoji removed and no extra spaces (pauses). It writes
      `en-only.wav`, `en-oov.wav`, `symbols.wav`, `test-sentences.wav` and
      `test-passages.wav`.
 6. Uploads the signed APK and the `.wav` files as one workflow artifact (name

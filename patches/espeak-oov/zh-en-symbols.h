@@ -15,15 +15,18 @@ namespace sherpa_onnx {
 // Applied in this order:
 //   1. emoji, pictographs, flags, dingbats, variation selectors and ZWJ
 //      are removed;
-//   2. e-mail addresses: '@' -> " at ", '.' -> " dot ", '_' -> " underscore ",
-//      '-' -> " dash ", '+' -> " plus ";
-//   3. http(s):// and www. URLs: the scheme is dropped, then '.' -> " dot ",
-//      '/' -> " slash ", '_' -> " underscore ", '-' -> " dash ",
-//      ':' -> " colon ", other punctuation -> " ";
+//   2. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,
+//      '-' -> dash, '+' -> plus; parts of one or two letters and "edu" are
+//      spelled letter by letter (a@b.com -> "A at B dot com");
+//   3. http(s):// and www. URLs: the scheme is dropped, then the same as
+//      e-mail plus '/' -> slash, ':' -> colon, other punctuation not read
+//      (https://x.io/a_b -> "X dot I O slash A underscore B");
 //   4. ¥ / ￥ before a number -> the number + 元 (¥100 -> 100元);
 //      any other ¥ / ￥ -> 元;
 //   5. a number followed by % or ％ -> 百分之 + the number (50% -> 百分之50);
-//   6. ℃ -> 摄氏度, ℉ -> 华氏度.
+//   6. ℃ -> 摄氏度, ℉ -> 华氏度;
+//   7. runs of spaces become one space, and spaces next to Chinese or
+//      sentence punctuation are removed (no extra pauses).
 // Digits are left as digits; the model's rule FSTs turn them into Chinese.
 std::string NormalizeSymbolsZhEn(const std::string &text);
 

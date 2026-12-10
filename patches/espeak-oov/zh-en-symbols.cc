@@ -34,27 +34,70 @@ std::string RemoveEmoji(const std::string &text) {
   return Utf32ToUtf8(out);
 }
 
-// Spells punctuation inside an e-mail address or URL as English words.
-std::string SpellAddress(const std::string &s) {
+// A part of an address that is read letter by letter: one or two letters
+// (a, b, io, cn, ca, uk, ai) and "edu". Longer parts are read as words
+// (com, net, org, gov, john).
+std::string ReadAddressPart(const std::string &part) {
+  bool letters = !part.empty();
+  for (char c : part) {
+    if (!std::isalpha(static_cast<unsigned char>(c))) letters = false;
+  }
+  std::string lower;
+  for (char c : part) {
+    lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+  }
+  if (!letters || (part.size() > 2 && lower != "edu")) return part;
   std::string out;
-  for (char c : s) {
-    switch (c) {
-      case '@': out += " at "; break;
-      case '.': out += " dot "; break;
-      case '/': out += " slash "; break;
-      case '_': out += " underscore "; break;
-      case '-': out += " dash "; break;
-      case '+': out += " plus "; break;
-      case ':': out += " colon "; break;
-      default:
-        if (std::isalnum(static_cast<unsigned char>(c))) {
-          out.push_back(c);
-        } else {
-          out.push_back(' ');
-        }
-    }
+  for (char c : part) {
+    if (!out.empty()) out.push_back(' ');
+    out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
   }
   return out;
+}
+
+// Reads an e-mail address or URL as English words, one space between words:
+// a@b.com -> "A at B dot com", x.io/a_b -> "X dot I O slash A underscore B".
+std::string SpellAddress(const std::string &s) {
+  std::string out;
+  std::string part;
+  auto emit = [&out](const std::string &word) {
+    if (word.empty()) return;
+    if (!out.empty()) out.push_back(' ');
+    out += word;
+  };
+  for (char c : s) {
+    if (std::isalnum(static_cast<unsigned char>(c))) {
+      part.push_back(c);
+      continue;
+    }
+    emit(ReadAddressPart(part));
+    part.clear();
+    switch (c) {
+      case '@': emit("at"); break;
+      case '.': emit("dot"); break;
+      case '/': emit("slash"); break;
+      case '_': emit("underscore"); break;
+      case '-': emit("dash"); break;
+      case '+': emit("plus"); break;
+      case ':': emit("colon"); break;
+      default: break;  // other punctuation is not read
+    }
+  }
+  emit(ReadAddressPart(part));
+  return out;
+}
+
+// Collapses runs of spaces into one and removes spaces next to Chinese or
+// sentence punctuation, so replacements do not add pauses.
+std::string TidySpaces(const std::string &text) {
+  static const std::regex kRuns(R"( {2,})");
+  static const std::regex kBeforePunct(
+      R"( +(,|\.|!|\?|;|:|，|。|！|？|；|：|、))");
+  static const std::regex kAfterPunct(R"((，|。|！|？|；|：|、) +)");
+  std::string s = std::regex_replace(text, kRuns, " ");
+  s = std::regex_replace(s, kBeforePunct, "$1");
+  s = std::regex_replace(s, kAfterPunct, "$1");
+  return s;
 }
 
 template <typename F>
@@ -65,7 +108,7 @@ std::string ReplaceEach(const std::string &text, const std::regex &re, F f) {
   size_t last = 0;
   for (auto it = begin; it != end; ++it) {
     out.append(text, last, it->position() - last);
-    out += " " + f(*it) + " ";
+    out += " " + f(*it) + " ";  // spaces tidied by TidySpaces()
     last = it->position() + it->length();
   }
   out.append(text, last, std::string::npos);
@@ -110,7 +153,7 @@ std::string NormalizeSymbolsZhEn(const std::string &text) {
   s = std::regex_replace(s, kCelsius, "摄氏度");
   s = std::regex_replace(s, kFahrenheit, "华氏度");
 
-  return s;
+  return TidySpaces(s);
 }
 
 }  // namespace sherpa_onnx

@@ -1,12 +1,12 @@
 # espeak-ng for the espeak-oov patch: upstream espeak-ng/espeak-ng, pinned to
-# master commit 5790a03d44774e3dcc7f6c4bff81ed2e663cece4 (2026-12-10).
-# scripts/build-espeak-ng-data.sh reads the URL and hash below to build the
+# a master commit. The source is fetched by commit with git and the checked-out
+# commit is verified, because the zip GitHub generates for a commit is not
+# byte-identical everywhere (a SHA-256 of the zip failed on CI).
+# scripts/build-espeak-ng-data.sh reads the two values below to build the
 # matching espeak-ng-data, so keep both in this exact form.
 function(download_espeak_ng_for_piper)
-  include(FetchContent)
-
-  set(espeak_ng_URL  "https://github.com/espeak-ng/espeak-ng/archive/5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip")
-  set(espeak_ng_HASH "SHA256=cd94682932a2c191dbbbb9f8fdacc5d4b0eea40aa62d1f2b87cdeaea1e74a134")
+  set(espeak_ng_GIT_REPOSITORY "https://github.com/espeak-ng/espeak-ng.git")
+  set(espeak_ng_GIT_COMMIT "5790a03d44774e3dcc7f6c4bff81ed2e663cece4")
 
   set(BUILD_ESPEAK_NG_TESTS OFF CACHE BOOL "" FORCE)
   set(USE_ASYNC OFF CACHE BOOL "" FORCE)
@@ -21,34 +21,34 @@ function(download_espeak_ng_for_piper)
     set(BUILD_ESPEAK_NG_EXE OFF CACHE BOOL "" FORCE)
   endif()
 
-  # If you don't have access to the Internet,
-  # please pre-download espeak-ng
-  set(possible_file_locations
-    $ENV{HOME}/Downloads/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
-    ${CMAKE_SOURCE_DIR}/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
-    ${CMAKE_BINARY_DIR}/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
-    /tmp/espeak-ng-5790a03d44774e3dcc7f6c4bff81ed2e663cece4.zip
-  )
+  find_package(Git REQUIRED)
+  set(espeak_ng_SOURCE_DIR ${CMAKE_BINARY_DIR}/_deps/espeak_ng-src)
+  set(espeak_ng_BINARY_DIR ${CMAKE_BINARY_DIR}/_deps/espeak_ng-build)
 
-  foreach(f IN LISTS possible_file_locations)
-    if(EXISTS ${f})
-      set(espeak_ng_URL  "${f}")
-      file(TO_CMAKE_PATH "${espeak_ng_URL}" espeak_ng_URL)
-      message(STATUS "Found local downloaded espeak-ng: ${espeak_ng_URL}")
-      break()
-    endif()
-  endforeach()
+  if(NOT EXISTS ${espeak_ng_SOURCE_DIR}/.git)
+    message(STATUS "Fetching espeak-ng ${espeak_ng_GIT_COMMIT} from ${espeak_ng_GIT_REPOSITORY}")
+    file(MAKE_DIRECTORY ${espeak_ng_SOURCE_DIR})
+    foreach(args
+        "init;-q"
+        "fetch;-q;--depth;1;${espeak_ng_GIT_REPOSITORY};${espeak_ng_GIT_COMMIT}"
+        "checkout;-q;FETCH_HEAD")
+      execute_process(
+        COMMAND ${GIT_EXECUTABLE} ${args}
+        WORKING_DIRECTORY ${espeak_ng_SOURCE_DIR}
+        RESULT_VARIABLE rc)
+      if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "git ${args} failed for espeak-ng")
+      endif()
+    endforeach()
+  endif()
 
-  FetchContent_Declare(espeak_ng
-    URL
-      ${espeak_ng_URL}
-    URL_HASH          ${espeak_ng_HASH}
-  )
-
-  FetchContent_GetProperties(espeak_ng)
-  if(NOT espeak_ng_POPULATED)
-    message(STATUS "Downloading espeak-ng from ${espeak_ng_URL}")
-    FetchContent_Populate(espeak_ng)
+  execute_process(
+    COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
+    WORKING_DIRECTORY ${espeak_ng_SOURCE_DIR}
+    OUTPUT_VARIABLE espeak_ng_head
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT espeak_ng_head STREQUAL espeak_ng_GIT_COMMIT)
+    message(FATAL_ERROR "espeak-ng checkout is ${espeak_ng_head}, expected ${espeak_ng_GIT_COMMIT}")
   endif()
   message(STATUS "espeak-ng is downloaded to ${espeak_ng_SOURCE_DIR}")
   message(STATUS "espeak-ng binary dir is ${espeak_ng_BINARY_DIR}")

@@ -15,8 +15,10 @@ Fails if:
     letter (English must never be skipped);
   - the English-only sentence yields less than 1 second of audio;
   - the symbol sentence, after the symbol rules and the rule FSTs, does not
-    contain each expected reading (一百元, 百分之五十, 二十五摄氏度, " at ",
-    " dot "), or still contains the emoji.
+    contain each expected reading (一百元, 百分之五十, 二十五摄氏度,
+    "A at B dot com", "X dot I O slash A underscore B"), still contains the
+    emoji, or contains two spaces in a row or a space next to Chinese
+    punctuation (each would add a pause).
 
 Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav,
 test-sentences.wav and test-passages.wav (each line, 0.8 s apart).
@@ -38,7 +40,13 @@ TESTS = os.path.join(HERE, "..", "tests")
 EN_ONLY = "machine learning, artificial intelligence, Paris."
 EN_OOV = "ChatGPT runs on my iPhone, Kubernetes and WiFi."
 SYMBOLS = "价格¥100，涨幅50%，温度25℃，邮箱 a@b.com，网址 https://x.io/a_b 😀"
-SYMBOL_EXPECT = ["一百元", "百分之五十", "二十五摄氏度", " at ", " dot "]
+SYMBOL_EXPECT = [
+    "一百元",
+    "百分之五十",
+    "二十五摄氏度",
+    "A at B dot com",
+    "X dot I O slash A underscore B",
+]
 MIN_EN_SECONDS = 1.0
 
 
@@ -106,6 +114,8 @@ def main() -> None:
             failures.append(f"symbol sentence lacks {want!r}: {sym_text}")
     if "😀" in sym_text:
         failures.append("emoji was not removed from the symbol sentence")
+    if "  " in sym_text or re.search(r" [，。！？；：、]|[，。！？；：、] ", sym_text):
+        failures.append(f"extra spaces (pauses) in the symbol sentence: {sym_text!r}")
 
     for name in ("sentences", "passages"):
         lines = open(os.path.join(TESTS, f"zh-en-{name}.txt"),

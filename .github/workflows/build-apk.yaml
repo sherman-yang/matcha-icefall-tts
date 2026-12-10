@@ -326,8 +326,10 @@ jobs:
             echo "| english_lexicon | \`$ENGLISH_LEXICON\` |"
             echo "| espeak_oov | \`$ESPEAK_OOV\` |"
             if [ "$ESPEAK_OOV" = "true" ]; then
-              espeak_url=$(sed -n -E 's/^ *set\(espeak_ng_URL +"(https:[^"]+)"\).*/\1/p' ../self/patches/espeak-oov/cmake/espeak-ng-for-piper.cmake | head -n 1)
-              echo "| espeak-ng source | $espeak_url |"
+              f=../self/patches/espeak-oov/cmake/espeak-ng-for-piper.cmake
+              espeak_repo=$(sed -n -E 's/^ *set\(espeak_ng_GIT_REPOSITORY +"([^"]+)"\).*/\1/p' "$f" | head -n 1)
+              espeak_commit=$(sed -n -E 's/^ *set\(espeak_ng_GIT_COMMIT +"([0-9a-f]{40})"\).*/\1/p' "$f" | head -n 1)
+              echo "| espeak-ng source | $espeak_repo @ \`$espeak_commit\` |"
             fi
             echo "| this repo commit | \`$GITHUB_SHA\` |"
             echo
