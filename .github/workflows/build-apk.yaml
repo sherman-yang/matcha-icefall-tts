@@ -55,7 +55,7 @@ on:
       shrink_code:
         description: "Turn on R8 code and resource shrinking for the app (keep rules in patches/espeak-oov/apply.py)"
         required: true
-        default: false
+        default: true
         type: boolean
       publish:
         description: "Publish the APKs as a GitHub Release (off: the run's artifacts only, e.g. for a test build)"

@@ -20,8 +20,8 @@
   `a@b.com` → "A at B dot com";emoji 跳过不读。
 - ⚡ **流式播放**:读完第一句就开始出声,不用等整段合成完。
 - 🪶 **精简**:espeak-ng 数据只保留英文(0.9 MB,全部语言是 30.2 MB),去掉了用不到的库,
-  峰值内存比带英文词典的版本少约 79 MB(在 macOS 上实测)。int8 版的模型比 fp32 小 60%、快 36%,
-  峰值内存少 35%(macOS,6 段测试段落),试听听不出区别。
+  App 代码用 R8 压缩(17.4 → 2.7 MB),峰值内存比带英文词典的版本少约 79 MB(在 macOS 上实测)。
+  int8 版的模型比 fp32 小 60%、快 36%,峰值内存少 35%(macOS,6 段测试段落),试听听不出区别。
 - ✅ **每次构建都有测试**:20 句中英混合句、6 段长段落和一句符号句全部通过,才会发布 Release。
 
 ## 安装
@@ -74,7 +74,7 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | `english_lexicon` | `false` | 另外合并上游的英文词典(更占内存,读音相同) |
 | `model_precision` | `both` | `fp32`(原始模型文件)、`int8`(两个模型都用 [`scripts/quantize-int8.py`](scripts/quantize-int8.py) 量化),或 `both`(两个任务并行) |
 | `onnxruntime_version` | `1.31.0` | APK 和 Linux 测试版本用的 ONNX Runtime([csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) 的发布版本) |
-| `shrink_code` | `false` | 为 App 打开 R8 代码和资源压缩;保留规则保护 C++ 引擎按名字查找的每个类,APK 代码里缺了任何一个,构建就失败 |
+| `shrink_code` | `true` | 为 App 打开 R8 代码和资源压缩;保留规则保护 C++ 引擎按名字查找的每个类,APK 代码里缺了任何一个,构建就失败 |
 | `publish` | `true` | 发布 GitHub Release;`false` 时 APK 只留在运行页面的 artifacts 里,例如用于测试编译 |
 
 APK 和测试音频会出现在运行页面的 artifacts 里。所有构建任务都通过后,最后的发布任务把它们放进同一个

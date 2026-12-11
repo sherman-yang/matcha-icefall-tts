@@ -24,10 +24,11 @@ back.
   二十五摄氏度, `a@b.com` → "A at B dot com"; emoji are skipped.
 - ⚡ **Streaming**: speech starts after the first sentence, not the whole text.
 - 🪶 **Lean**: English-only espeak-ng data (0.9 MB instead of 30.2 MB), no
-  unused libraries, and about 79 MB less peak memory than an English-lexicon
-  build (measured on macOS). The int8 APK's models are 60% smaller, 36%
-  faster and use 35% less peak memory than fp32 (macOS, six test passages),
-  with no audible difference in a listening test.
+  unused libraries, app code shrunk by R8 (17.4 → 2.7 MB), and about 79 MB
+  less peak memory than an English-lexicon build (measured on macOS). The
+  int8 APK's models are 60% smaller, 36% faster and use 35% less peak memory
+  than fp32 (macOS, six test passages), with no audible difference in a
+  listening test.
 - ✅ **Tested on every build**: 20 mixed sentences, 6 long passages and a
   symbol sentence must pass before a release is published.
 
@@ -90,7 +91,7 @@ package name, so installing one replaces the other.
 | `english_lexicon` | `false` | Also merge upstream's English lexicon (more memory, same pronunciation) |
 | `model_precision` | `both` | `fp32` (original model files), `int8` (both models quantized by [`scripts/quantize-int8.py`](scripts/quantize-int8.py)), or `both` as two parallel jobs |
 | `onnxruntime_version` | `1.31.0` | ONNX Runtime for the APK and the Linux test build (a [csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) release) |
-| `shrink_code` | `false` | Turn on R8 code and resource shrinking for the app; keep rules protect every class the native code looks up by name, and the build fails if one is missing from the APK's code |
+| `shrink_code` | `true` | Turn on R8 code and resource shrinking for the app; keep rules protect every class the native code looks up by name, and the build fails if one is missing from the APK's code |
 | `publish` | `true` | Publish a GitHub Release; `false` leaves the APKs in the run's artifacts only, e.g. for a test build |
 
 The APKs and test audio appear in the run's artifacts. Once every build job
