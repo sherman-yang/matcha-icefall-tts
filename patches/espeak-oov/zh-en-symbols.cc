@@ -38,8 +38,9 @@ std::string RemoveEmoji(const std::string &text) {
 }
 
 // A part of an address that is read letter by letter: one or two letters
-// (a, b, io, cn, ca, uk, ai) and "edu". Longer parts are read as words
-// (com, net, org, gov, john).
+// (a, b, io, cn, ca, uk, ai), plus the three-letter exception "edu" (said
+// "E-D-U" in English). Other longer parts are read as words (com, net, org,
+// gov, john).
 std::string ReadAddressPart(const std::string &part) {
   bool letters = !part.empty();
   for (char c : part) {

@@ -146,8 +146,10 @@ Applied in this order, before the Chinese number/date rules:
 | `℃`, `℉` | `摄氏度`, `华氏度` | — |
 | repeated spaces; spaces next to punctuation | one space; removed | (no extra pauses) |
 
-In addresses, parts of one or two letters (`io`, `cn`, `uk`) and `edu` are
-spelled out; `com`, `net`, `org` and names are read as words. Bare domains
+In addresses, parts of one or two letters (`io`, `cn`, `uk`) are spelled out;
+`edu` is the one three-letter exception, also spelled out (it is said
+"E-D-U" in English); longer parts (`com`, `net`, `org`, names) are read as
+words. Bare domains
 such as `x.io` are not treated as URLs. Other symbols go to espeak-ng (`#`
 hash, `©` copyright). A single letter is read by its name, including the
 article "a".
