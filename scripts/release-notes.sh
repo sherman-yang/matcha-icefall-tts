@@ -9,7 +9,7 @@
 #
 # Reads these environment variables (the workflow sets all of them):
 #   REF, MODEL_DIR, ABI, ENGLISH_LEXICON, ESPEAK_OOV,
-#   ONNXRUNTIME_VERSION                                workflow inputs
+#   ONNXRUNTIME_VERSION, MODEL_PRECISION                workflow inputs
 #   REPO_URL   e.g. https://github.com/sherman-yang/matcha-icefall-tts
 #   COMMIT     this repository's commit that built the APK
 #   RUN_URL    URL of the workflow run
@@ -26,7 +26,7 @@ if [ $# -ne 1 ]; then
   exit 1
 fi
 apk=$1
-: "${REF:?}" "${MODEL_DIR:?}" "${ABI:?}" "${ENGLISH_LEXICON:?}" "${ESPEAK_OOV:?}" "${ONNXRUNTIME_VERSION:?}"
+: "${REF:?}" "${MODEL_DIR:?}" "${ABI:?}" "${ENGLISH_LEXICON:?}" "${ESPEAK_OOV:?}" "${ONNXRUNTIME_VERSION:?}" "${MODEL_PRECISION:?}"
 : "${REPO_URL:?}" "${COMMIT:?}" "${RUN_URL:?}"
 
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -61,6 +61,7 @@ sherpa-onnx Android TTS engine APK for \`$MODEL_DIR\`, built by $RUN_URL
 | english_lexicon | \`$ENGLISH_LEXICON\` |
 | espeak_oov | \`$ESPEAK_OOV\` |
 | onnxruntime_version | \`$ONNXRUNTIME_VERSION\` |
+| model weights | \`$MODEL_PRECISION\` |
 | this repo commit | \`$COMMIT\` |
 
 APK SHA-256: \`$sha\`

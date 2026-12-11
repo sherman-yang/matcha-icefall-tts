@@ -45,7 +45,10 @@ kotlin:
     TtsEngine.phonemize() then throws instead of calling it;
   - MainActivity.kt: shows the GPL "Appropriate Legal Notices" (copyright,
     no warranty, license, where the source and licenses are) on the main
-    screen, as GPLv3 section 5(d) asks of interactive user interfaces.
+    screen, as GPLv3 section 5(d) asks of interactive user interfaces, and a
+    build label under it: model, weights (fp32/int8), sherpa-onnx tag and
+    ONNX Runtime version, read from the environment variables MODEL_DIR,
+    MODEL_PRECISION, SHERPA_ONNX_REF and ONNXRUNTIME_VERSION.
 """
 
 import os
@@ -364,14 +367,36 @@ LEGAL_NOTICE = (
 )
 
 
+BUILD_LABEL_VARS = ("MODEL_DIR", "MODEL_PRECISION", "SHERPA_ONNX_REF", "ONNXRUNTIME_VERSION")
+
+
+def build_label():
+    missing = [v for v in BUILD_LABEL_VARS if not os.environ.get(v)]
+    if missing:
+        sys.exit(f"build label: environment variable(s) not set: {', '.join(missing)}")
+    e = {v: os.environ[v] for v in BUILD_LABEL_VARS}
+    label = (
+        f"Model: {e['MODEL_DIR']} · {e['MODEL_PRECISION']} · "
+        f"sherpa-onnx {e['SHERPA_ONNX_REF']} · ONNX Runtime {e['ONNXRUNTIME_VERSION']}"
+    )
+    # Kotlin string literal: escape backslashes, quotes and template dollars.
+    label = label.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+    return (
+        "                                Text(\n"
+        f'                                    "{label}",\n'
+        "                                    style = MaterialTheme.typography.bodySmall,\n"
+        "                                )\n"
+    )
+
+
 def add_legal_notice(tts_engine_kt):
     main_activity = os.path.join(os.path.dirname(os.path.abspath(tts_engine_kt)), "MainActivity.kt")
-    edit(main_activity, LEGAL_NOTICE_ANCHOR, LEGAL_NOTICE_ANCHOR + LEGAL_NOTICE)
+    edit(main_activity, LEGAL_NOTICE_ANCHOR, LEGAL_NOTICE_ANCHOR + LEGAL_NOTICE + build_label())
 
 
 def patch_kotlin(path):
+    add_legal_notice(path)  # first: fails before any edit if the label variables are missing
     remove_piper_phonemize(path)
-    add_legal_notice(path)
     edit(
         path,
         "import android.util.Log\n",

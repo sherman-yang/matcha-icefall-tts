@@ -42,6 +42,15 @@ on:
         description: "ONNX Runtime version (a release of csukuangfj/onnxruntime-libs with Android and Linux builds)"
         required: true
         default: "1.31.0"
+      model_precision:
+        description: "Model weights: fp32 (original), int8 (scripts/quantize-int8.py), or both as two parallel jobs"
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - fp32
+          - int8
 
 permissions:
   contents: write  # create the GitHub Release with the APK
@@ -54,12 +63,18 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: ${{ fromJSON(inputs.model_precision == 'both' && '["fp32","int8"]' || format('["{0}"]', inputs.model_precision)) }}
     env:
       MODEL_DIR: ${{ inputs.model_dir }}
       ABI: ${{ inputs.abi }}
       ENGLISH_LEXICON: ${{ inputs.english_lexicon }}
       ESPEAK_OOV: ${{ inputs.espeak_oov }}
       ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
+      MODEL_PRECISION: ${{ matrix.precision }}
+      SHERPA_ONNX_REF: ${{ inputs.ref }}
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v7
@@ -92,7 +107,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python dependencies
-        run: python3 -m pip install --upgrade pip jinja2 iso639-lang
+        run: |
+          python3 -m pip install --upgrade pip jinja2 iso639-lang
+          if [ "$MODEL_PRECISION" = "int8" ]; then
+            python3 -m pip install onnx==1.23.2 onnxruntime==1.32.0
+          fi
 
       - name: Build English-only espeak-ng-data (espeak-oov)
         if: inputs.espeak_oov
@@ -157,6 +176,14 @@ jobs:
               )
               s = s.replace(anchor, hook + anchor)
 
+          # int8: quantize the acoustic model and the vocoder in the assets
+          # directory before the APK is packed.
+          if os.environ["MODEL_PRECISION"] == "int8":
+              anchor = "popd\n# Now we are at the project root directory\n"
+              assert s.count(anchor) == 1, "assets popd anchor not found exactly once"
+              hook = 'python3 "$QUANTIZE_INT8" "$model_dir/$acoustic_model_name" "$vocoder"\n'
+              s = s.replace(anchor, hook + anchor)
+
           # espeak-oov: replace the model's espeak-ng-data with the English-only
           # data built for the pinned espeak-ng, and patch TtsEngine.kt after
           # the template's `git checkout .` (which reverts it).
@@ -187,6 +214,7 @@ jobs:
           export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
           export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
           export SHERPA_ONNX_ONNXRUNTIME_VERSION="$ONNXRUNTIME_VERSION"
+          export QUANTIZE_INT8="$GITHUB_WORKSPACE/self/scripts/quantize-int8.py"
           ./build-apk-tts-engine.sh
           ls -lh apks/
 
@@ -246,6 +274,9 @@ jobs:
           mkdir -p ../out
           for apk in apks/*.apk; do
             name=$(basename "$apk")
+            if [ "$MODEL_PRECISION" = "int8" ]; then
+              name="${name%.apk}-int8.apk"
+            fi
             "$ANDROID_HOME/build-tools/$bt/zipalign" -p -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
             "$ANDROID_HOME/build-tools/$bt/apksigner" sign \
               --ks "$RUNNER_TEMP/release.p12" \
@@ -270,6 +301,9 @@ jobs:
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
           cd ..
           d=model/matcha-icefall-zh-en
+          if [ "$MODEL_PRECISION" = "int8" ]; then
+            python3 self/scripts/quantize-int8.py "$d/model-steps-3.onnx" model/vocos-16khz-univ.onnx
+          fi
           if [ "$ENGLISH_LEXICON" = "true" ]; then
             python3 self/scripts/add-english-lexicon.py "$d/lexicon.txt" "$d/tokens.txt" "$RUNNER_TEMP/lexicon-en-us.txt"
             extra=()
@@ -316,6 +350,9 @@ jobs:
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
           cd ..
           d=model/matcha-icefall-zh-en
+          if [ "$MODEL_PRECISION" = "int8" ]; then
+            python3 self/scripts/quantize-int8.py "$d/model-steps-3.onnx" model/vocos-16khz-univ.onnx
+          fi
           if [ "$ENGLISH_LEXICON" = "true" ]; then
             python3 self/scripts/add-english-lexicon.py "$d/lexicon.txt" "$d/tokens.txt" "$RUNNER_TEMP/lexicon-en-us.txt"
           fi
@@ -324,7 +361,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}
+          name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}${{ matrix.precision == 'int8' && '-int8' || '' }}
           path: out/
           if-no-files-found: error
 
@@ -332,7 +369,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ inputs.ref }}
-          TAG: apk-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}
+          TAG: apk-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}${{ matrix.precision == 'int8' && '-int8' || '' }}
         run: |
           cd out
           apk=$(ls *.apk)

@@ -62,6 +62,12 @@ GitHub Release. This repository never stores or changes upstream source.
 | ONNX Runtime | `1.31.0` (workflow input `onnxruntime_version`; sherpa-onnx v2.0.4 pins 1.28.2) |
 | KISS FFT | master `de93ec3` (2026-11-15), pinned by git commit (sherpa-onnx pins `febd4ca`) |
 | simple-sentencepiece | `v0.12`, pinned by git commit (sherpa-onnx pins v0.7) |
+
+**fp32 or int8.** Each build produces two APKs. In the int8 one both models are
+quantized to 8-bit weights; on the Mac, over the six test passages, it was
+60% smaller in model files (124 → 49 MB), 36% faster and used 35% less peak
+memory, with no audible difference in a listening test. Both have the same
+package name, so installing one replaces the other.
 | Model | `matcha-icefall-zh-en` with the `vocos-16khz-univ.onnx` vocoder |
 
 ## Build it yourself
@@ -77,10 +83,12 @@ GitHub Release. This repository never stores or changes upstream source.
 | `abi` | `arm64-v8a` | CPU type |
 | `espeak_oov` | `true` | Put espeak-ng back for English |
 | `english_lexicon` | `false` | Also merge upstream's English lexicon (more memory, same pronunciation) |
+| `model_precision` | `both` | `fp32` (original model files), `int8` (both models quantized by [`scripts/quantize-int8.py`](scripts/quantize-int8.py)), or `both` as two parallel jobs |
 | `onnxruntime_version` | `1.31.0` | ONNX Runtime for the APK and the Linux test build (a [csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) release) |
 
 The APK and test audio appear in the run's artifacts and as a GitHub Release
-tagged `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`.
+tagged `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov][-int8]`; the
+int8 APK's file name also ends in `-int8`.
 
 ## Signing key
 
@@ -126,7 +134,9 @@ APK without English.
     is on, which this model never sets (in the 2.0.2 APK it added a second
     espeak-ng-data and four `.so` files);
   - shows the GPL notice (copyright, no warranty, license, link to the source
-    and licenses) on the app's main screen, as GPLv3 section 5(d) asks.
+    and licenses) on the app's main screen, as GPLv3 section 5(d) asks, and
+    under it a build label, e.g. `Model: matcha-icefall-zh-en · int8 ·
+    sherpa-onnx v2.0.4 · ONNX Runtime 1.31.0`.
 
 </details>
 
@@ -190,6 +200,7 @@ into the model's `lexicon.txt`.
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt) (6 passages). The
   build fails if any English word is skipped or a symbol is read wrongly.
+  The int8 build runs these checks on the int8 models.
 - Builds without `espeak_oov` are checked with the same sherpa-onnx version
   from PyPI ([`scripts/check-english.py`](scripts/check-english.py)).
 

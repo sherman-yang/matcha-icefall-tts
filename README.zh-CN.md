@@ -52,6 +52,10 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | ONNX Runtime | `1.31.0`(workflow 参数 `onnxruntime_version`;sherpa-onnx v2.0.4 固定的是 1.28.2) |
 | KISS FFT | master `de93ec3`(2026-11-15),按 git 提交固定(sherpa-onnx 固定的是 `febd4ca`) |
 | simple-sentencepiece | `v0.12`,按 git 提交固定(sherpa-onnx 固定的是 v0.7) |
+
+**fp32 还是 int8。** 每次构建出两个 APK。int8 版把两个模型的权重量化成 8 位;在 Mac 上用 6 段测试段落实测,
+模型文件小 60%(124 → 49 MB),速度快 36%,内存峰值少 35%,试听听不出区别。两个 APK 包名相同,
+装一个会覆盖另一个。
 | 模型 | `matcha-icefall-zh-en`,配 `vocos-16khz-univ.onnx` 声码器 |
 
 ## 自己编译
@@ -66,10 +70,11 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | `abi` | `arm64-v8a` | CPU 架构 |
 | `espeak_oov` | `true` | 把 espeak-ng 加回来读英文 |
 | `english_lexicon` | `false` | 另外合并上游的英文词典(更占内存,读音相同) |
+| `model_precision` | `both` | `fp32`(原始模型文件)、`int8`(两个模型都用 [`scripts/quantize-int8.py`](scripts/quantize-int8.py) 量化),或 `both`(两个任务并行) |
 | `onnxruntime_version` | `1.31.0` | APK 和 Linux 测试版本用的 ONNX Runtime([csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) 的发布版本) |
 
 APK 和测试音频会出现在运行页面的 artifacts 里,并发布成 GitHub Release,tag 为
-`apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`。
+`apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov][-int8]`;int8 版 APK 的文件名也以 `-int8` 结尾。
 
 ## 签名密钥
 
@@ -110,7 +115,8 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
   - 去掉 App 里的 piper-phonemize 库。它只在 `usePhonemize` 打开时使用,而这个模型
     从不打开(在 2.0.2 的 APK 里,它多带了一份 espeak-ng-data 和四个 `.so` 文件);
   - 按 GPLv3 第 5(d) 条的要求,在 App 主界面显示 GPL 声明(版权、无担保、许可证、
-    源码和许可证文本的链接)。
+    源码和许可证文本的链接),下面再显示一行构建标识,例如
+    `Model: matcha-icefall-zh-en · int8 · sherpa-onnx v2.0.4 · ONNX Runtime 1.31.0`。
 
 </details>
 
@@ -162,7 +168,7 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
   一句词典外单词句(ChatGPT、Kubernetes)、一句符号句,以及
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt)(20 句)和
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt)(6 段)。只要有英文词被跳过,
-  或者符号读错,构建就失败。
+  或者符号读错,构建就失败。int8 版用 int8 模型跑这些检查。
 - 没有开启 `espeak_oov` 的构建,用 PyPI 上相同版本的 sherpa-onnx 检查
   ([`scripts/check-english.py`](scripts/check-english.py))。
 
