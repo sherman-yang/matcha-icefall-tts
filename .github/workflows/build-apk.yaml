@@ -286,8 +286,6 @@ jobs:
             -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF \
             -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF \
             -DSHERPA_ONNX_ENABLE_C_API=OFF \
-            -DBUILD_PIPER_PHONMIZE_EXE=OFF \
-            -DBUILD_PIPER_PHONMIZE_TESTS=OFF \
             -DBUILD_ESPEAK_NG_EXE=OFF \
             -DBUILD_ESPEAK_NG_TESTS=OFF
           cmake --build cli-build --target sherpa-onnx-offline-tts -j "$(nproc)"
@@ -330,7 +328,7 @@ jobs:
             echo "| english_lexicon | \`$ENGLISH_LEXICON\` |"
             echo "| espeak_oov | \`$ESPEAK_OOV\` |"
             if [ "$ESPEAK_OOV" = "true" ]; then
-              f=../self/patches/espeak-oov/cmake/espeak-ng-for-piper.cmake
+              f=../self/patches/espeak-oov/cmake/espeak-ng.cmake
               espeak_repo=$(sed -n -E 's/^ *set\(espeak_ng_GIT_REPOSITORY +"([^"]+)"\).*/\1/p' "$f" | head -n 1)
               espeak_commit=$(sed -n -E 's/^ *set\(espeak_ng_GIT_COMMIT +"([0-9a-f]{40})"\).*/\1/p' "$f" | head -n 1)
               echo "| espeak-ng source | $espeak_repo @ \`$espeak_commit\` |"

@@ -4,7 +4,7 @@
 # byte-identical everywhere (a SHA-256 of the zip failed on CI).
 # scripts/build-espeak-ng-data.sh reads the two values below to build the
 # matching espeak-ng-data, so keep both in this exact form.
-function(download_espeak_ng_for_piper)
+function(download_espeak_ng)
   set(espeak_ng_GIT_REPOSITORY "https://github.com/espeak-ng/espeak-ng.git")
   set(espeak_ng_GIT_COMMIT "5790a03d44774e3dcc7f6c4bff81ed2e663cece4")
 
@@ -131,4 +131,4 @@ function(download_espeak_ng_for_piper)
   endif()
 endfunction()
 
-download_espeak_ng_for_piper()
+download_espeak_ng()

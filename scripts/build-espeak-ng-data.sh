@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Build the English-only espeak-ng-data that matches the espeak-ng commit
-# pinned in patches/espeak-oov/cmake/espeak-ng-for-piper.cmake.
+# pinned in patches/espeak-oov/cmake/espeak-ng.cmake.
 #
 # The espeak-ng library and its compiled data must come from the same source,
 # so the APK cannot keep the espeak-ng-data shipped inside the model package.
@@ -25,7 +25,7 @@ fi
 out_dir=$1
 
 here=$(cd "$(dirname "$0")" && pwd -P)
-cmake_file="$here/../patches/espeak-oov/cmake/espeak-ng-for-piper.cmake"
+cmake_file="$here/../patches/espeak-oov/cmake/espeak-ng.cmake"
 
 repo=$(sed -n -E 's/^ *set\(espeak_ng_GIT_REPOSITORY +"([^"]+)"\).*/\1/p' "$cmake_file" | head -n 1)
 commit=$(sed -n -E 's/^ *set\(espeak_ng_GIT_COMMIT +"([0-9a-f]{40})"\).*/\1/p' "$cmake_file" | head -n 1)

@@ -1,5 +1,7 @@
 # matcha-icefall-tts
 
+中文说明: [README.zh-CN.md](README.zh-CN.md)
+
 Builds the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android TTS
 engine APK for the Chinese+English model `matcha-icefall-zh-en` with GitHub
 Actions, from an upstream release tag, so that it speaks English as well as
@@ -61,12 +63,15 @@ that the matcha zh-en frontend sends English words that are not in the
 lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
 
 - `apply.py native SHERPA_ONNX_DIR`:
-  - adds `cmake/espeak-ng-for-piper.cmake` and `cmake/piper-phonemize.cmake`
-    (copies in `patches/espeak-oov/cmake/`), includes them when TTS is
-    enabled and links `piper_phonemize` into `sherpa-onnx-core`;
+  - adds `cmake/espeak-ng.cmake` (copy in `patches/espeak-oov/cmake/`),
+    includes it when TTS is enabled and links `espeak-ng` into
+    `sherpa-onnx-core`;
   - adds `sherpa-onnx/csrc/espeak-oov.{h,cc}`: initializes espeak-ng with the
-    matcha `data_dir`, phonemizes one word with voice `en-us`, and applies the
-    same replacement table as `scripts/add-english-lexicon.py`;
+    matcha `data_dir`, phonemizes one word by calling the espeak-ng library
+    (`espeak_TextToPhonemesWithTerminator`, voice `en-us`, IPA; `(lang)`
+    markers removed, clause punctuation appended, no NFD decomposition so `ç`
+    stays the model's `ç` token), and applies the same replacement table as
+    `scripts/add-english-lexicon.py`;
   - adds `sherpa-onnx/csrc/zh-en-symbols.{h,cc}` (Chinese symbol rules, below);
   - `offline-tts-matcha-impl.h`: when `data_dir` is set, initializes espeak-ng
     and applies the symbol rules at the start of `NormalizeText` (before the
@@ -74,8 +79,7 @@ lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
     `TokenizeFromLexiconStr` it first looks the word up in the IPA (`||`)
     lexicon (so parts of hyphenated words find their English entries), then
     asks espeak-ng, and only then skips it;
-  - `build-android-*.sh`: turns off the espeak-ng / piper-phonemize
-    executables and tests.
+  - `build-android-*.sh`: turns off the espeak-ng executable and tests.
 - `apply.py kotlin TtsEngine.kt`:
   - copies `<modelDir>/espeak-ng-data` from the APK assets to the app's
     external files directory (again only after an install or update) and
@@ -92,8 +96,7 @@ lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
 
 | Component | Version | Why |
 |---|---|---|
-| espeak-ng | upstream `espeak-ng/espeak-ng` master `5790a03` (2026-12-10), pinned by git commit in `patches/espeak-oov/cmake/espeak-ng-for-piper.cmake` (fetched with `git fetch --depth 1` and verified with `git rev-parse HEAD`; GitHub's generated zip for a commit is not byte-identical everywhere, so its SHA-256 cannot be pinned) | Latest. Compared with the fork sherpa-onnx 1.x used (`csukuangfj/espeak-ng` `ed530aa`, based on `rhasspy/espeak-ng`, which branched from upstream on 2023-05-20), 66 of 2,000 random words change, all `oɹ` → `ɔɹ` (record, performance, California); the model's English phoneme set (gruut en-us) has `ɔ` and no plain `o`. |
-| piper-phonemize | `csukuangfj/piper-phonemize` `f3ff95a` | v1.6.1 has the same `src/phonemize.cpp`, but its CMake fetches its own copy of the old espeak-ng fork, which conflicts with the pinned espeak-ng. |
+| espeak-ng | upstream `espeak-ng/espeak-ng` master `5790a03` (2026-12-10), pinned by git commit in `patches/espeak-oov/cmake/espeak-ng.cmake` (fetched with `git fetch --depth 1` and verified with `git rev-parse HEAD`; GitHub's generated zip for a commit is not byte-identical everywhere, so its SHA-256 cannot be pinned) | Latest. Compared with the fork sherpa-onnx 1.x used (`csukuangfj/espeak-ng` `ed530aa`, based on `rhasspy/espeak-ng`, which branched from upstream on 2023-05-20), 66 of 2,000 random words change, all `oɹ` → `ɔɹ` (record, performance, California); the model's English phoneme set (gruut en-us) has `ɔ` and no plain `o`. |
 | espeak-ng-data | built from the pinned espeak-ng by `scripts/build-espeak-ng-data.sh`, English only | The library and its compiled data must match, so the model's own `espeak-ng-data` (from the old fork) is replaced. |
 
 `scripts/build-espeak-ng-data.sh OUT_DIR` reads the repository and commit from
@@ -194,11 +197,12 @@ Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
 7. Publishes the APK and the `.wav` files as a GitHub Release (the workflow
    has `contents: write` for this). The tag is
    `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`, e.g.
-   `apk-v2.0.2-arm64-v8a-matcha-icefall-zh-en-en-lexicon-espeak-oov`. The
-   release notes list the inputs, the espeak-ng source (with `espeak_oov`),
-   this repo's commit, the run URL and the APK's SHA-256. Running the same inputs again replaces the assets and notes
-   of the existing release; its tag stays on the commit of the first build,
-   so the notes are the record of which commit built the current APK.
+   `apk-v2.0.4-arm64-v8a-matcha-icefall-zh-en-espeak-oov`. The release notes
+   list the inputs, the espeak-ng source (with `espeak_oov`), this repo's
+   commit, the run URL and the APK's SHA-256. Running the same inputs again
+   replaces the assets and notes of the existing release; its tag stays on
+   the commit of the first build, so the notes are the record of which
+   commit built the current APK.
 
 ## Signing key
 

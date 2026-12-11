@@ -1,25 +1,46 @@
 // sherpa-onnx/csrc/espeak-oov.cc
 //
 // Added by the matcha-icefall-tts build patch (patches/espeak-oov); not part
-// of upstream sherpa-onnx. The espeak-ng calls follow sherpa-onnx < 2.0
-// (piper-phonemize-lexicon.cc and matcha-tts-lexicon.cc).
+// of upstream sherpa-onnx. Calls the espeak-ng library: voice en-us, IPA
+// output, clause by clause, as sherpa-onnx < 2.0 did (language-switch markers
+// such as "(en)" removed, punctuation appended from the clause terminator).
+// The output is not NFD-decomposed, so "ç" stays one codepoint, which is the
+// token the model has.
 
 #include "sherpa-onnx/csrc/espeak-oov.h"
 
-#include <exception>
 #include <mutex>  // NOLINT
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "espeak-ng/speak_lib.h"
-#include "phonemize.hpp"  // NOLINT
 #include "sherpa-onnx/csrc/macros.h"
 #include "sherpa-onnx/csrc/text-utils.h"
 
 namespace sherpa_onnx {
 
 namespace {
+
+// Clause terminators returned by espeak_TextToPhonemesWithTerminator; the
+// values are those of src/libespeak-ng/translate.h, which is not installed.
+constexpr int kClauseIntonationFullStop = 0x00000000;
+constexpr int kClauseIntonationComma = 0x00001000;
+constexpr int kClauseIntonationQuestion = 0x00002000;
+constexpr int kClauseIntonationExclamation = 0x00003000;
+constexpr int kClauseTypeClause = 0x00040000;
+constexpr int kClauseTypeSentence = 0x00080000;
+
+constexpr int kClausePeriod =
+    40 | kClauseIntonationFullStop | kClauseTypeSentence;
+constexpr int kClauseComma = 20 | kClauseIntonationComma | kClauseTypeClause;
+constexpr int kClauseQuestion =
+    40 | kClauseIntonationQuestion | kClauseTypeSentence;
+constexpr int kClauseExclamation =
+    45 | kClauseIntonationExclamation | kClauseTypeSentence;
+constexpr int kClauseColon = 30 | kClauseIntonationFullStop | kClauseTypeClause;
+constexpr int kClauseSemicolon =
+    30 | kClauseIntonationComma | kClauseTypeClause;
 
 // Same entries and order as kReplacements in sherpa-onnx < 2.0.
 const std::vector<std::pair<std::string, std::string>> &Replacements() {
@@ -54,6 +75,51 @@ bool &EspeakReady() {
   return ready;
 }
 
+// IPA for `text`, clause by clause, with "(lang)" markers removed and the
+// clause punctuation appended.
+std::u32string PhonemizeEnUs(const std::string &text) {
+  std::u32string out;
+  if (espeak_SetVoiceByName("en-us") != EE_OK) {
+    SHERPA_ONNX_LOGE("espeak-oov: failed to set espeak-ng voice en-us");
+    return out;
+  }
+
+  std::string copy(text);  // espeak-ng advances the pointer through it
+  const char *p = copy.c_str();
+  int terminator = 0;
+  while (p != nullptr) {
+    const char *phonemes = espeak_TextToPhonemesWithTerminator(
+        reinterpret_cast<const void **>(&p), espeakCHARS_AUTO,
+        espeakPHONEMES_IPA, &terminator);
+    bool in_language_flag = false;
+    for (char32_t c : Utf8ToUtf32(phonemes ? phonemes : "")) {
+      if (in_language_flag) {
+        if (c == U')') in_language_flag = false;
+      } else if (c == U'(') {
+        in_language_flag = true;
+      } else {
+        out.push_back(c);
+      }
+    }
+
+    int punctuation = terminator & 0x000FFFFF;
+    if (punctuation == kClausePeriod) {
+      out.push_back(U'.');
+    } else if (punctuation == kClauseQuestion) {
+      out.push_back(U'?');
+    } else if (punctuation == kClauseExclamation) {
+      out.push_back(U'!');
+    } else if (punctuation == kClauseComma) {
+      out += U", ";
+    } else if (punctuation == kClauseColon) {
+      out += U": ";
+    } else if (punctuation == kClauseSemicolon) {
+      out += U"; ";
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 bool InitEspeakForOov(const std::string &data_dir) {
@@ -86,28 +152,13 @@ std::u32string PhonemizeEnglishWordForMatchaZhEn(const std::string &word) {
     return {};
   }
 
-  std::vector<std::vector<piper::Phoneme>> phonemes;
+  std::u32string phonemes;
   {
     std::lock_guard<std::mutex> lock(EspeakMutex());
-    piper::eSpeakPhonemeConfig config;
-    config.voice = "en-us";
-    try {
-      piper::phonemize_eSpeak(word, config, phonemes);
-    } catch (const std::exception &ex) {
-      SHERPA_ONNX_LOGE("espeak-oov: failed to phonemize '%s': %s",
-                       word.c_str(), ex.what());
-      return {};
-    }
+    phonemes = PhonemizeEnUs(word);
   }
 
-  std::u32string joined;
-  for (const auto &sentence : phonemes) {
-    for (piper::Phoneme p : sentence) {
-      joined.push_back(static_cast<char32_t>(p));
-    }
-  }
-
-  return Utf8ToUtf32(ApplyReplacements(Utf32ToUtf8(joined)));
+  return Utf8ToUtf32(ApplyReplacements(Utf32ToUtf8(phonemes)));
 }
 
 }  // namespace sherpa_onnx

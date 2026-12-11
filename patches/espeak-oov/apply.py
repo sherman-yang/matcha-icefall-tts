@@ -15,17 +15,15 @@ is missing, so a new upstream release that moved the code stops the build
 instead of producing an APK without the fallback.
 
 native:
-  - adds cmake/espeak-ng-for-piper.cmake (upstream espeak-ng, pinned to a
-    commit) and cmake/piper-phonemize.cmake (as before upstream sherpa-onnx
-    commit 0b3647632), includes them when TTS is enabled and links
-    piper_phonemize into sherpa-onnx-core;
+  - adds cmake/espeak-ng.cmake (upstream espeak-ng, pinned to a commit),
+    includes it when TTS is enabled and links espeak-ng into
+    sherpa-onnx-core;
   - adds sherpa-onnx/csrc/espeak-oov.{h,cc} and zh-en-symbols.{h,cc};
   - offline-tts-matcha-impl.h: initializes espeak-ng when the matcha
     data_dir is set; when it is, NormalizeText first applies the symbol
     rules of zh-en-symbols.h; at the OOV branches of TokenizeFromLexiconStr
     it tries the IPA (||) lexicon, then espeak-ng, before skipping the word;
-  - build-android-*.sh: turns off the piper-phonemize / espeak-ng executables
-    and tests.
+  - build-android-*.sh: turns off the espeak-ng executable and tests.
 
 kotlin:
   - copies <modelDir>/espeak-ng-data from the APK assets to the app's external
@@ -68,21 +66,17 @@ def edit_first(path, old, new, expected_total):
 
 
 def patch_native(root):
-    # 1. CMake: espeak-ng + piper-phonemize.
-    for name in ("espeak-ng-for-piper.cmake", "piper-phonemize.cmake"):
-        dst = os.path.join(root, "cmake", name)
-        if os.path.exists(dst):
-            sys.exit(f"{dst} already exists; is this sherpa-onnx < 2.0?")
-        shutil.copyfile(os.path.join(HERE, "cmake", name), dst)
+    # 1. CMake: espeak-ng.
+    dst = os.path.join(root, "cmake", "espeak-ng.cmake")
+    if os.path.exists(dst):
+        sys.exit(f"{dst} already exists; is this sherpa-onnx < 2.0?")
+    shutil.copyfile(os.path.join(HERE, "cmake", "espeak-ng.cmake"), dst)
 
     edit(
         os.path.join(root, "CMakeLists.txt"),
         "if(SHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION)\n  include(hclust-cpp)\n",
         "if(SHERPA_ONNX_ENABLE_TTS)\n"
-        "  include(espeak-ng-for-piper)\n"
-        "  set(ESPEAK_NG_DIR ${espeak_ng_SOURCE_DIR})\n"
-        '  message(STATUS "ESPEAK_NG_DIR: ${ESPEAK_NG_DIR}")\n'
-        "  include(piper-phonemize)\n"
+        "  include(espeak-ng)\n"
         "endif()\n\n"
         "if(SHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION)\n  include(hclust-cpp)\n",
     )
@@ -99,7 +93,7 @@ def patch_native(root):
         "target_link_libraries(sherpa-onnx-core fstfar fst)\n",
         "target_link_libraries(sherpa-onnx-core fstfar fst)\n\n"
         "if(SHERPA_ONNX_ENABLE_TTS)\n"
-        "  target_link_libraries(sherpa-onnx-core piper_phonemize)\n"
+        "  target_link_libraries(sherpa-onnx-core espeak-ng)\n"
         "endif()\n",
     )
 
@@ -210,8 +204,6 @@ def patch_native(root):
             os.path.join(root, name),
             flag,
             flag
-            + "    -DBUILD_PIPER_PHONMIZE_EXE=OFF \\\n"
-            + "    -DBUILD_PIPER_PHONMIZE_TESTS=OFF \\\n"
             + "    -DBUILD_ESPEAK_NG_EXE=OFF \\\n"
             + "    -DBUILD_ESPEAK_NG_TESTS=OFF \\\n",
         )
