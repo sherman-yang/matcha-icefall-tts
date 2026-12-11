@@ -323,7 +323,7 @@ jobs:
           RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             ../self/scripts/release-notes.sh "$apk" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
-          assets=("$apk" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md)
+          assets=("$apk" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md ../self/LICENSES/*)
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber -R "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" -R "$GITHUB_REPOSITORY"

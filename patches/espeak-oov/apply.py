@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
 # Modifies sherpa-onnx source files (Apache License 2.0) at build time; the
-# modified files are listed in THIRD_PARTY_NOTICES.md.
+# modified files are listed in THIRD_PARTY_NOTICES.md. The Kotlin in
+# KOTLIN_COPY is adapted from copyDataDir/copyAssets/copyFile in sherpa-onnx
+# TtsEngine.kt (commit 1a9d234ab, Apache License 2.0, LICENSES/Apache-2.0.txt).
 """Patch a sherpa-onnx 2.x checkout so matcha-icefall-zh-en reads any English word.
 
 sherpa-onnx 2.0 removed espeak-ng; its zh-en frontend drops every word that is
@@ -37,7 +39,10 @@ kotlin:
     and TtsEngine.kt). The app uses it only when usePhonemize is true, which
     matcha-icefall-zh-en never sets; it ships its own espeak-ng, a second
     full espeak-ng-data in the APK assets and a .so for four CPU types.
-    TtsEngine.phonemize() then throws instead of calling it.
+    TtsEngine.phonemize() then throws instead of calling it;
+  - MainActivity.kt: shows the GPL "Appropriate Legal Notices" (copyright,
+    no warranty, license, where the source and licenses are) on the main
+    screen, as GPLv3 section 5(d) asks of interactive user interfaces.
 """
 
 import os
@@ -299,8 +304,27 @@ def remove_piper_phonemize(tts_engine_kt):
     )
 
 
+LEGAL_NOTICE_ANCHOR = "                            Column(modifier = Modifier.padding(16.dp)) {\n"
+
+LEGAL_NOTICE = (
+    "                                Text(\n"
+    '                                    "© 2026 sherman-yang and the authors listed in THIRD_PARTY_NOTICES.md. " +\n'
+    '                                        "This build is free software under GPL-3.0-or-later and comes with " +\n'
+    '                                        "NO WARRANTY. Source and licenses: " +\n'
+    '                                        "https://github.com/sherman-yang/matcha-icefall-tts",\n'
+    "                                    style = MaterialTheme.typography.bodySmall,\n"
+    "                                )\n"
+)
+
+
+def add_legal_notice(tts_engine_kt):
+    main_activity = os.path.join(os.path.dirname(os.path.abspath(tts_engine_kt)), "MainActivity.kt")
+    edit(main_activity, LEGAL_NOTICE_ANCHOR, LEGAL_NOTICE_ANCHOR + LEGAL_NOTICE)
+
+
 def patch_kotlin(path):
     remove_piper_phonemize(path)
+    add_legal_notice(path)
     edit(
         path,
         "import android.util.Log\n",

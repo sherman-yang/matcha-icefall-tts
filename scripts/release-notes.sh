@@ -89,8 +89,10 @@ fi
 
 cat <<EOF
 
-\`LICENSE\` (GPL-3.0) and \`THIRD_PARTY_NOTICES.md\` (every component and its
-license) are attached.
+\`LICENSE\` (GPL-3.0), \`THIRD_PARTY_NOTICES.md\` (every component, its
+version, copyright and license) and the license texts from \`LICENSES/\`
+(Apache-2.0, MPL-2.0 and the MIT/BSD texts of ONNX Runtime, nlohmann/json,
+utf8proc, KISS FFT and hclust-cpp) are attached.
 
 ## Install
 

@@ -118,7 +118,9 @@ APK without English.
     after each update) and passes that path as `dataDir`;
   - removes the app's piper-phonemize library, used only when `usePhonemize`
     is on, which this model never sets (in the 2.0.2 APK it added a second
-    espeak-ng-data and four `.so` files).
+    espeak-ng-data and four `.so` files);
+  - shows the GPL notice (copyright, no warranty, license, link to the source
+    and licenses) on the app's main screen, as GPLv3 section 5(d) asks.
 
 </details>
 
@@ -184,8 +186,8 @@ into the model's `lexicon.txt`.
 
 Release notes, written by [`scripts/release-notes.sh`](scripts/release-notes.sh),
 list the inputs, this repository's commit, the run URL, the APK's SHA-256,
-its license and links to its Corresponding Source; `LICENSE` and
-`THIRD_PARTY_NOTICES.md` are attached. Running the same inputs again replaces
+its license and links to its Corresponding Source; `LICENSE`,
+`THIRD_PARTY_NOTICES.md` and every file in `LICENSES/` are attached. Running the same inputs again replaces
 the release's files and notes.
 
 </details>
@@ -193,10 +195,13 @@ the release's files and notes.
 ## License
 
 [GPL-3.0-or-later](LICENSE). Code adapted from sherpa-onnx keeps its
-[Apache-2.0](LICENSES/Apache-2.0.txt) notices, and every file has an SPDX line.
+[Apache-2.0](LICENSES/Apache-2.0.txt) notices, and every source file has an
+SPDX line.
 The APKs contain espeak-ng (GPL-3.0-or-later), so they are distributed under
 the GPL; their source is this repository at the commit in each release's
 notes, plus the sherpa-onnx tag and espeak-ng commit named there.
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every component and its
-license. The model and vocoder are published on ModelScope under Apache-2.0;
-the model card does not say which data they were trained on.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every component in the
+APK with its version, copyright and license, and [`LICENSES/`](LICENSES) holds
+the license texts; both are attached to every release, and the app's main
+screen shows the GPL notice. The model and vocoder are published on ModelScope
+under Apache-2.0; the model card does not say which data they were trained on.

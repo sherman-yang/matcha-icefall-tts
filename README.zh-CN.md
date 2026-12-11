@@ -103,7 +103,9 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
   - 第一次启动时(以及每次更新后)把 `<modelDir>/espeak-ng-data` 从 APK 里拷出来,
     并把这个路径作为 `dataDir` 传入;
   - 去掉 App 里的 piper-phonemize 库。它只在 `usePhonemize` 打开时使用,而这个模型
-    从不打开(在 2.0.2 的 APK 里,它多带了一份 espeak-ng-data 和四个 `.so` 文件)。
+    从不打开(在 2.0.2 的 APK 里,它多带了一份 espeak-ng-data 和四个 `.so` 文件);
+  - 按 GPLv3 第 5(d) 条的要求,在 App 主界面显示 GPL 声明(版权、无担保、许可证、
+    源码和许可证文本的链接)。
 
 </details>
 
@@ -161,15 +163,17 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
 
 Release 说明由 [`scripts/release-notes.sh`](scripts/release-notes.sh) 生成,列出输入参数、
 本仓库的提交、运行页面链接、APK 的 SHA-256、它的许可证,以及对应源码的链接;并附上
-`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。用相同参数再跑一次,会替换该 Release 的文件和说明。
+`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `LICENSES/` 里的全部文件。用相同参数再跑一次,会替换该 Release 的文件和说明。
 
 </details>
 
 ## 许可证
 
 [GPL-3.0 或更高版本](LICENSE)。改编自 sherpa-onnx 的代码保留其
-[Apache-2.0](LICENSES/Apache-2.0.txt) 声明,每个文件都有一行 SPDX 标注。APK 里含有
+[Apache-2.0](LICENSES/Apache-2.0.txt) 声明,每个源文件都有一行 SPDX 标注。APK 里含有
 espeak-ng(GPL-3.0 或更高版本),因此按 GPL 分发;它们的源码是每个 Release 说明中写明的
 本仓库提交,以及其中写明的 sherpa-onnx 标签和 espeak-ng 提交。
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 列出了每个组件及其许可证。模型和声码器由作者
-在 ModelScope 上以 Apache-2.0 发布;模型卡没有说明它们用什么数据训练。
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 列出了 APK 里每个组件的版本、版权和许可证,
+[`LICENSES/`](LICENSES) 里是各许可证的全文;两者都会附在每个 Release 上,App 主界面也会
+显示 GPL 声明。模型和声码器由作者在 ModelScope 上以 Apache-2.0 发布;模型卡没有说明它们
+用什么数据训练。
