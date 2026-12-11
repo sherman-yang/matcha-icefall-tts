@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
 """Synthesize test sentences with matcha-icefall-zh-en and check English is spoken.
 
 Writes zh-en-mixed.wav and en-only.wav to OUT_DIR and exits non-zero if the

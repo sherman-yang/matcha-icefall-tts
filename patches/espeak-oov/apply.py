@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+# Modifies sherpa-onnx source files (Apache License 2.0) at build time; the
+# modified files are listed in THIRD_PARTY_NOTICES.md.
 """Patch a sherpa-onnx 2.x checkout so matcha-icefall-zh-en reads any English word.
 
 sherpa-onnx 2.0 removed espeak-ng; its zh-en frontend drops every word that is

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
 #
 # Build the English-only espeak-ng-data that matches the espeak-ng commit
 # pinned in patches/espeak-oov/cmake/espeak-ng.cmake.

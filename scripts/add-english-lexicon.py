@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+# Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+# REPLACEMENTS is the kReplacements table of sherpa-onnx
+# sherpa-onnx/csrc/matcha-tts-lexicon.cc (Copyright (c) 2025 Xiaomi
+# Corporation, Apache License 2.0, see LICENSES/Apache-2.0.txt).
 """Append English entries to the matcha-icefall-zh-en lexicon for sherpa-onnx >= 2.0.
 
 sherpa-onnx 2.0 removed espeak-ng, so the zh-en model can only speak English

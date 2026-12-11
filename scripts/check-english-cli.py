@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
 """Check a sherpa-onnx-offline-tts binary built with the espeak-oov patch.
 
 Used for builds with the espeak-oov patch, which the PyPI wheel does not have.

@@ -1,232 +1,200 @@
 # matcha-icefall-tts
 
-中文说明: [README.zh-CN.md](README.zh-CN.md)
+[![Latest release](https://img.shields.io/github/v/release/sherman-yang/matcha-icefall-tts?label=APK)](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-Builds the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android TTS
-engine APK for the Chinese+English model `matcha-icefall-zh-en` with GitHub
-Actions, from an upstream release tag, so that it speaks English as well as
-Chinese.
+**English** | [中文](README.zh-CN.md)
 
-## Why
+An Android text-to-speech engine for **mixed Chinese and English**, built from
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the
+`matcha-icefall-zh-en` model — with English working again.
 
-The model's `lexicon.txt` has no English words. Up to sherpa-onnx v1.13.8,
-English words were converted to phonemes by espeak-ng (the model ships
-`espeak-ng-data/`). sherpa-onnx v2.0.0 removed espeak-ng (upstream commit
-`0b3647632`, PR #4055), and the official 2.x APK loads only the model's own
-lexicon, so it skips every English word.
+Since sherpa-onnx v2.0.0 the official APK skips every English word: espeak-ng
+was removed (upstream PR #4055) and the model's lexicon has no English. This
+repository builds the APK from the latest upstream release and puts espeak-ng
+back.
 
-Ways to get English back, all supported by the workflow:
+## Features
 
-| Build | English comes from | Words not covered |
+- 🗣️ **Reads any English word**, including names and new words (ChatGPT,
+  Kubernetes), with the latest espeak-ng.
+- 🀄 **Chinese numbers, dates and phone numbers** via the model's rule FSTs
+  (`100` → 一百).
+- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `50%` → 百分之五十, `25℃` →
+  二十五摄氏度, `a@b.com` → "A at B dot com"; emoji are skipped.
+- ⚡ **Streaming**: speech starts after the first sentence, not the whole text.
+- 🪶 **Lean**: English-only espeak-ng data (0.9 MB instead of 30.2 MB), no
+  unused libraries, and about 79 MB less peak memory than an English-lexicon
+  build (measured on macOS).
+- ✅ **Tested on every build**: 20 mixed sentences, 6 long passages and a
+  symbol sentence must pass before a release is published.
+
+## Install
+
+1. Download the APK from the
+   [latest release](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)
+   (arm64-v8a, Android 5.0 or later).
+2. If the official sherpa-onnx TTS engine is installed, uninstall it first:
+   the signing key is different. Later releases from this repository install
+   over each other.
+3. **Settings → Text-to-speech output** → choose the sherpa-onnx engine.
+
+On first launch the engine copies its espeak-ng data (7 files) to the phone's
+storage; it does so again only after an update.
+
+## How it works
+
+```
+text ─► symbol rules ─► Chinese number/date rules ─┬► Chinese lexicon (pinyin)
+                                                   └► espeak-ng (English, en-us)
+     ─► matcha acoustic model ─► vocos vocoder ─► audio
+```
+
+The workflow checks out upstream sherpa-onnx at a release tag, applies
+[`patches/espeak-oov`](patches/espeak-oov) to the build's copy, builds the APK
+for one model and one CPU type, signs it, tests it and publishes it as a
+GitHub Release. This repository never stores or changes upstream source.
+
+| Component | Version |
+|---|---|
+| sherpa-onnx | `v2.0.4` (any 2.x tag can be built) |
+| espeak-ng | upstream master `5790a03` (2026-12-10), pinned by git commit |
+| Model | `matcha-icefall-zh-en` with the `vocos-16khz-univ.onnx` vocoder |
+
+## Build it yourself
+
+1. Fork this repository and add the three signing secrets (see
+   [Signing key](#signing-key)).
+2. **Actions → build-tts-engine-apk → Run workflow** with:
+
+| Input | Recommended | Meaning |
 |---|---|---|
-| **`ref=v2.0.4`, `espeak_oov=true`, `english_lexicon=false` (recommended)** | espeak-ng (patched back in, pinned to the latest upstream commit) for every English word | none: espeak reads any spelling |
-| `ref=v1.13.8` | espeak-ng, built into v1.13.8 | none |
-| `ref=v2.0.x`, `english_lexicon=true` | upstream `lexicon-en-us.txt`, converted and merged into the model's `lexicon.txt` | skipped (names, rare words, typos, hyphenated words without their own entry) |
-| `ref=v2.0.x`, `english_lexicon=true`, `espeak_oov=true` | the lexicon first; espeak-ng for words not in it | none |
+| `ref` | `v2.0.4` | sherpa-onnx release tag |
+| `model_dir` | `matcha-icefall-zh-en` | TTS model |
+| `abi` | `arm64-v8a` | CPU type |
+| `espeak_oov` | `true` | Put espeak-ng back for English |
+| `english_lexicon` | `false` | Also merge upstream's English lexicon (more memory, same pronunciation) |
 
-Why the recommended build leaves out the English lexicon (measured on macOS
-with the patched v2.0.4 CLI, 2026-12-10):
-
-- For words that are in `lexicon-en-us.txt`, the lexicon and espeak-ng give
-  the model the same phonemes: identical on 2,600 words (600 frequent, 2,000
-  random). The lexicon was evidently generated with the same espeak-ng.
-- The merged lexicon raises peak memory from about 270 MB to 349 MB and adds
-  0.3–0.4 s to each load; espeak-ng itself adds 1–3 MB.
-- The lexicon matches the old espeak-ng fork; with the latest espeak-ng its
-  "or" words (record, performance, …) would differ from espeak's output.
-
-## English lexicon for sherpa-onnx 2.x
-
-`scripts/add-english-lexicon.py ZH_LEXICON TOKENS EN_LEXICON` appends English
-entries to the model's lexicon:
-
-- Source: upstream release asset `tts-models/lexicon-en-us.txt`
-  (`word || p1 p2 …`, raw espeak IPA).
-- Before 2.0, sherpa-onnx rewrote espeak IPA for this model with a fixed
-  replacement table (`kReplacements` in `sherpa-onnx/csrc/matcha-tts-lexicon.cc`,
-  upstream PR #2853: `eɪ→A`, `aɪ→I`, `ɔɪ→Y`, `oʊ/əʊ→O`, `aʊ→W`, `tʃ→ʧ`,
-  `dʒ→ʤ`, `ɝ→ɜɹ`, `ɚ→əɹ`, `ː` removed, `g→ɡ`, `r→ɹ`, `e→ɛ`). 2.x does not,
-  so the script applies the same table in the same order, then keeps only
-  codepoints that exist in `tokens.txt` (`̩`, `ɬ`, `̧` are dropped, as before 2.0).
-- Multi-word entries are skipped: the lexicon format cannot carry the space
-  token between words, and pre-2.0 phonemized one word at a time.
-- Entries go into the same `lexicon.txt` rather than a second file, because
-  sherpa-onnx keeps the longest-phrase limit of the last lexicon file loaded.
-- The script refuses to run twice on the same file.
-
-Lookups are case-insensitive, so `US` and `us` share one pronunciation.
-
-## espeak-ng for words not in the lexicon (sherpa-onnx 2.x)
-
-`patches/espeak-oov/apply.py` patches the runner's copy of sherpa-onnx 2.x so
-that the matcha zh-en frontend sends English words that are not in the
-lexicon to espeak-ng instead of skipping them, and rewrites common symbols:
-
-- `apply.py native SHERPA_ONNX_DIR`:
-  - adds `cmake/espeak-ng.cmake` (copy in `patches/espeak-oov/cmake/`),
-    includes it when TTS is enabled and links `espeak-ng` into
-    `sherpa-onnx-core`;
-  - adds `sherpa-onnx/csrc/espeak-oov.{h,cc}`: initializes espeak-ng with the
-    matcha `data_dir`, phonemizes one word by calling the espeak-ng library
-    (`espeak_TextToPhonemesWithTerminator`, voice `en-us`, IPA; `(lang)`
-    markers removed, clause punctuation appended, no NFD decomposition so `ç`
-    stays the model's `ç` token), and applies the same replacement table as
-    `scripts/add-english-lexicon.py`;
-  - adds `sherpa-onnx/csrc/zh-en-symbols.{h,cc}` (Chinese symbol rules, below);
-  - `offline-tts-matcha-impl.h`: when `data_dir` is set, initializes espeak-ng
-    and applies the symbol rules at the start of `NormalizeText` (before the
-    rule FSTs); at the two "OOV word skipped" branches of
-    `TokenizeFromLexiconStr` it first looks the word up in the IPA (`||`)
-    lexicon (so parts of hyphenated words find their English entries), then
-    asks espeak-ng, and only then skips it;
-  - `build-android-*.sh`: turns off the espeak-ng executable and tests.
-- `apply.py kotlin TtsEngine.kt`:
-  - copies `<modelDir>/espeak-ng-data` from the APK assets to the app's
-    external files directory (again only after an install or update) and
-    passes that absolute path as `dataDir`;
-  - removes the piper-phonemize library (`com.github.csukuangfj.piper-phonemize`)
-    from `app/build.gradle.kts` and `TtsEngine.kt`. The upstream app uses it
-    only when `usePhonemize` is true, which matcha-icefall-zh-en never sets;
-    it brought its own espeak-ng, a second full `espeak-ng-data` in the APK
-    assets and `libpiper-phonemize-jni.so` for four CPU types (in the 2.0.2
-    APK: 17.1 MB of espeak-ng-data in two copies, about 3.5 MB of `.so`).
-    `TtsEngine.phonemize()` now throws `UnsupportedOperationException`.
-
-### Versions
-
-| Component | Version | Why |
-|---|---|---|
-| espeak-ng | upstream `espeak-ng/espeak-ng` master `5790a03` (2026-12-10), pinned by git commit in `patches/espeak-oov/cmake/espeak-ng.cmake` (fetched with `git fetch --depth 1` and verified with `git rev-parse HEAD`; GitHub's generated zip for a commit is not byte-identical everywhere, so its SHA-256 cannot be pinned) | Latest. Compared with the fork sherpa-onnx 1.x used (`csukuangfj/espeak-ng` `ed530aa`, based on `rhasspy/espeak-ng`, which branched from upstream on 2023-05-20), 66 of 2,000 random words change, all `oɹ` → `ɔɹ` (record, performance, California); the model's English phoneme set (gruut en-us) has `ɔ` and no plain `o`. |
-| espeak-ng-data | built from the pinned espeak-ng by `scripts/build-espeak-ng-data.sh`, English only | The library and its compiled data must match, so the model's own `espeak-ng-data` (from the old fork) is replaced. |
-
-`scripts/build-espeak-ng-data.sh OUT_DIR` reads the repository and commit from
-the CMake file, fetches and verifies that commit, builds espeak-ng and copies
-the 7 files voice `en-us` needs:
-`phontab`, `phonindex`, `phondata`, `intonations`, `en_dict`, `lang/gmw/en`,
-`lang/gmw/en-US` (0.9 MB instead of 30.2 MB for all languages). Chinese is
-read from the model's own lexicon, so no other language data is used; the
-trimmed data gave identical output to the full data on 2,000 words, 20
-sentences and 6 passages.
-
-### Chinese symbol rules
-
-`NormalizeSymbolsZhEn` (in `zh-en-symbols.cc`) runs before the rule FSTs, in
-this order:
-
-| Input | Becomes | Then read as |
-|---|---|---|
-| emoji, pictographs, flags, dingbats (★ ✓), variation selectors | removed | — |
-| e-mail `a@b.com` | `A at B dot com` (`_` underscore, `-` dash, `+` plus) | English |
-| `https://x.io/a_b`, `www.…` | `X dot I O slash A underscore B` (scheme dropped; `:` colon) | English |
-| `¥100`, `￥100` | `100元` | 一百元 |
-| other `¥` / `￥` | `元` | 元 |
-| `50%`, `50％` | `百分之50` | 百分之五十 |
-| `℃`, `℉` | `摄氏度`, `华氏度` | — |
-| runs of spaces; spaces next to Chinese or sentence punctuation | one space; removed | (no extra pauses) |
-
-In e-mail addresses and URLs, parts of one or two letters (`a`, `io`, `cn`,
-`ca`, `uk`, `ai`) and `edu` are spelled letter by letter; longer parts (`com`,
-`net`, `org`, `gov`, names) are read as words. Bare domains without
-`http(s)://` or `www.` (e.g. `x.io`) are not treated as URLs.
-
-Other symbols still go to espeak-ng and are read as English words (`#` hash,
-`©` copyright, `→` right arrow). A single letter is read by its letter name,
-including the English article "a".
-
-Every edit is anchored on exact upstream text and stops the build if the
-anchor is missing, so a new upstream release that moved the code fails loudly
-instead of producing an APK without the fallback.
-
-espeak-ng is GPL-3.0. An APK built with `espeak_oov` contains GPL code, which
-is fine for personal use; distributing it brings GPL obligations.
-
-## What the workflow does
-
-`.github/workflows/build-apk.yaml` (manual trigger, **Actions → build-tts-engine-apk → Run workflow**).
-Inputs: `ref` (default `v1.13.8`), `model_dir` (default `matcha-icefall-zh-en`),
-`abi` (default `arm64-v8a`), `english_lexicon` (default `false`), `espeak_oov`
-(default `false`).
-
-1. Checks out this repo and `k2-fsa/sherpa-onnx` at `ref`. Upstream source is
-   not modified; only the runner's temporary copy of
-   `scripts/apk/generate-tts-apk-script.py` and
-   `scripts/apk/build-apk-tts-engine.sh.in` is patched so that just one model
-   and one ABI are built, and, with `english_lexicon`, so that
-   `scripts/add-english-lexicon.py` runs on the model right after it is
-   unpacked into the APK assets. With `espeak_oov`, `patches/espeak-oov` is
-   applied to the native code before the build,
-   `scripts/build-espeak-ng-data.sh` builds the English-only
-   `espeak-ng-data`, which replaces the model's own copy in the APK assets,
-   and `TtsEngine.kt` is patched after the build script's own
-   `git checkout .`.
-2. Runs upstream's `build-apk-tts-engine.sh` with the runner's preinstalled
-   Android NDK (`$ANDROID_NDK_LATEST_HOME`).
-3. Checks the APK: with `english_lexicon`, that `assets/<model>/lexicon.txt`
-   has English (`||`) entries; with `espeak_oov` or without
-   `english_lexicon`, that it contains `espeak-ng-data/` and the JNI library
-   references espeak; with `espeak_oov`, that the data is the English-only set
-   (`en_dict` present, `cmn_dict` absent) and that neither
-   `libpiper-phonemize-jni.so` nor a top-level `assets/espeak-ng-data/` is
-   left.
-4. Signs the APK with `zipalign` + `apksigner` from the runner's Android
-   build-tools, using this repo's signing key.
-5. For `matcha-icefall-zh-en`:
-   - without `espeak_oov`: installs the same sherpa-onnx version from PyPI,
-     runs `scripts/check-english.py` on a mixed Chinese+English sentence and an
-     English-only sentence, prints how many `OOV word skipped` lines
-     sherpa-onnx logged, and fails if the English-only audio is shorter than
-     1 second;
-   - with `espeak_oov` (the PyPI wheel lacks the patch): builds
-     `sherpa-onnx-offline-tts` for Linux from the patched source with shared
-     libraries, as in the APK (`libonnxruntime.so` separate; a fully static
-     x86_64 build crashed with `free(): invalid pointer`), and runs
-     `scripts/check-english-cli.py` with the English-only `espeak-ng-data`. It
-     reads an English-only sentence, a sentence of words not in the English
-     lexicon (`ChatGPT`, `Kubernetes`, …), a symbol sentence, and every line
-     of `tests/zh-en-sentences.txt` (20 mixed sentences) and
-     `tests/zh-en-passages.txt` (6 long passages). It fails if any token with
-     an English letter is skipped, if the English-only audio is shorter than
-     1 second, or if the symbol sentence does not read as 一百元, 百分之五十,
-     二十五摄氏度, "A at B dot com" and "X dot I O slash A underscore B" with
-     the emoji removed and no extra spaces (pauses). It writes
-     `en-only.wav`, `en-oov.wav`, `symbols.wav`, `test-sentences.wav` and
-     `test-passages.wav`.
-6. Uploads the signed APK and the `.wav` files as one workflow artifact (name
-   ends in `-en-lexicon` and/or `-espeak-oov` when those inputs are on).
-   Artifacts expire after 90 days.
-7. Publishes the APK and the `.wav` files as a GitHub Release (the workflow
-   has `contents: write` for this). The tag is
-   `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`, e.g.
-   `apk-v2.0.4-arm64-v8a-matcha-icefall-zh-en-espeak-oov`. The release notes
-   list the inputs, the espeak-ng source (with `espeak_oov`), this repo's
-   commit, the run URL and the APK's SHA-256. Running the same inputs again
-   replaces the assets and notes of the existing release; its tag stays on
-   the commit of the first build, so the notes are the record of which
-   commit built the current APK.
+The APK and test audio appear in the run's artifacts and as a GitHub Release
+tagged `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`.
 
 ## Signing key
 
-The APK is signed with a key owned by this repo, not the upstream key, so an
-installed official sherpa-onnx TTS engine (`com.k2fsa.sherpa.onnx.tts.engine`)
-must be uninstalled before installing this APK. Later builds signed with the
-same key install over it directly, as long as their version code is not lower.
-
-Repository secrets used by the workflow:
+APKs are signed with this repository's own key, stored as Actions secrets:
 
 | Secret | Content |
 |---|---|
 | `SIGNING_KEYSTORE_B64` | base64 of the PKCS12 keystore |
-| `SIGNING_KEY_ALIAS` | key alias in the keystore |
+| `SIGNING_KEY_ALIAS` | key alias |
 | `SIGNING_KEYSTORE_PASSWORD` | keystore and key password |
 
-The keystore itself is kept outside version control (`signing/`, ignored by
-`.gitignore`). Back it up: losing it means the next APK cannot be installed
-over the previous one.
+Create one with `keytool -genkeypair -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 10000 …`
+and keep a backup: without it, the next APK cannot be installed over the
+previous one. The keystore is never committed (`signing/` is in `.gitignore`).
 
-## Install on the phone
+## Details
 
-1. Download the APK from the repo's **Releases** page (or the artifact zip
-   from the workflow run).
-2. Uninstall any official sherpa-onnx TTS engine APK.
-3. Install `sherpa-onnx-<version>-arm64-v8a-zho-tts-engine-matcha-icefall-zh-en.apk`.
-4. Android Settings → Text-to-speech output → choose the sherpa-onnx engine.
+<details>
+<summary><b>What the espeak-oov patch changes</b></summary>
+
+[`patches/espeak-oov/apply.py`](patches/espeak-oov/apply.py) edits the build's
+copy of sherpa-onnx 2.x. Every edit is anchored on exact upstream text, so an
+upstream release that moved the code fails the build instead of producing an
+APK without English.
+
+- **`apply.py native SHERPA_ONNX_DIR`**
+  - adds `cmake/espeak-ng.cmake` and links espeak-ng into `sherpa-onnx-core`;
+  - adds `espeak-oov.{h,cc}`: calls espeak-ng directly
+    (`espeak_TextToPhonemesWithTerminator`, voice `en-us`, IPA), removes
+    `(lang)` markers, keeps `ç` as one codepoint (the model's token), and
+    applies the replacement table sherpa-onnx < 2.0 used for this model;
+  - adds `zh-en-symbols.{h,cc}` (the symbol rules below);
+  - `offline-tts-matcha-impl.h`: applies the symbol rules before the rule
+    FSTs; for an English word missing from the lexicon it tries the IPA (`||`)
+    lexicon, then espeak-ng, and only then skips it;
+  - `build-android-*.sh`: turns off the espeak-ng executable and tests.
+- **`apply.py kotlin TtsEngine.kt`**
+  - copies `<modelDir>/espeak-ng-data` out of the APK on first launch (and
+    after each update) and passes that path as `dataDir`;
+  - removes the app's piper-phonemize library, used only when `usePhonemize`
+    is on, which this model never sets (in the 2.0.2 APK it added a second
+    espeak-ng-data and four `.so` files).
+
+</details>
+
+<details>
+<summary><b>Symbol rules</b></summary>
+
+Applied in this order, before the Chinese number/date rules:
+
+| Input | Becomes | Read as |
+|---|---|---|
+| emoji, pictographs, flags, dingbats (★ ✓) | removed | — |
+| `a@b.com` | `A at B dot com` | English |
+| `https://x.io/a_b`, `www.…` | `X dot I O slash A underscore B` | English |
+| `¥100`, `￥100` | `100元` | 一百元 |
+| other `¥` / `￥` | `元` | 元 |
+| `50%`, `50％` | `百分之50` | 百分之五十 |
+| `℃`, `℉` | `摄氏度`, `华氏度` | — |
+| repeated spaces; spaces next to punctuation | one space; removed | (no extra pauses) |
+
+In addresses, parts of one or two letters (`io`, `cn`, `uk`) and `edu` are
+spelled out; `com`, `net`, `org` and names are read as words. Bare domains
+such as `x.io` are not treated as URLs. Other symbols go to espeak-ng (`#`
+hash, `©` copyright). A single letter is read by its name, including the
+article "a".
+
+</details>
+
+<details>
+<summary><b>Why espeak-ng instead of the English lexicon</b></summary>
+
+Measured on macOS with the patched v2.0.4 CLI (2026-12-10):
+
+- **Same pronunciation**: on 2,600 words in upstream's `lexicon-en-us.txt`,
+  the lexicon and espeak-ng give identical phonemes.
+- **Less memory**: the merged lexicon raises peak memory from about 270 MB to
+  349 MB and adds 0.3–0.4 s to each load; espeak-ng adds 1–3 MB.
+- **No skipped words**: the lexicon cannot read words it does not list.
+- **Latest espeak-ng**: compared with the 2023 fork sherpa-onnx 1.x used, 66 of
+  2,000 random words change, all `oɹ` → `ɔɹ` (record, performance); the
+  model's phoneme set has `ɔ` and no plain `o`.
+
+With `english_lexicon`, [`scripts/add-english-lexicon.py`](scripts/add-english-lexicon.py)
+converts `lexicon-en-us.txt` with the same replacement table and merges it
+into the model's `lexicon.txt`.
+
+</details>
+
+<details>
+<summary><b>What every build is checked for</b></summary>
+
+- **APK**: the JNI library contains espeak; the espeak-ng data is the
+  English-only set (`en_dict` present, `cmn_dict` absent); no
+  `libpiper-phonemize-jni.so`. With `english_lexicon`, the lexicon has English
+  entries.
+- **Speech**, from a Linux build of the same patched source (shared libraries,
+  like the APK): an English-only sentence, out-of-lexicon words (ChatGPT,
+  Kubernetes), a symbol sentence,
+  [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and
+  [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt) (6 passages). The
+  build fails if any English word is skipped or a symbol is read wrongly.
+- Builds without `espeak_oov` are checked with the same sherpa-onnx version
+  from PyPI ([`scripts/check-english.py`](scripts/check-english.py)).
+
+Release notes list the inputs, the espeak-ng source, this repository's commit,
+the run URL and the APK's SHA-256. Running the same inputs again replaces the
+release's files.
+
+</details>
+
+## License
+
+[GPL-3.0-or-later](LICENSE). Code adapted from sherpa-onnx keeps its
+[Apache-2.0](LICENSES/Apache-2.0.txt) notices, and every file has an SPDX line.
+The APKs contain espeak-ng (GPL-3.0-or-later), so they are distributed under
+the GPL; their source is this repository at the commit in each release's
+notes, plus the sherpa-onnx tag and espeak-ng commit named there.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every component and its
+license. The model and vocoder are published on ModelScope under Apache-2.0;
+the model card does not say which data they were trained on.

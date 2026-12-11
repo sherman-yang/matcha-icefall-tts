@@ -1,5 +1,14 @@
 // sherpa-onnx/csrc/espeak-oov.cc
 //
+// SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+// InitEspeakForOov is adapted from InitEspeak in sherpa-onnx
+// sherpa-onnx/csrc/piper-phonemize-lexicon.cc (Copyright (c) 2022-2023
+// Xiaomi Corporation); Replacements/ApplyReplacements from kReplacements and
+// ApplyReplacements in sherpa-onnx/csrc/matcha-tts-lexicon.cc (Copyright (c)
+// 2025 Xiaomi Corporation); both at sherpa-onnx commit 1a9d234ab, Apache
+// License 2.0 (LICENSES/Apache-2.0.txt). Modified by matcha-icefall-tts.
+// Changes and the rest of the file: Copyright (c) 2026 sherman-yang (matcha-icefall-tts).
+//
 // Added by the matcha-icefall-tts build patch (patches/espeak-oov); not part
 // of upstream sherpa-onnx. Calls the espeak-ng library: voice en-us, IPA
 // output, clause by clause, as sherpa-onnx < 2.0 did (language-switch markers

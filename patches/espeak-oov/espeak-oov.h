@@ -1,5 +1,8 @@
 // sherpa-onnx/csrc/espeak-oov.h
 //
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+//
 // espeak-ng fallback for English words that are not in the lexicon of the
 // matcha-icefall-zh-en model. Added by the matcha-icefall-tts build patch
 // (patches/espeak-oov); not part of upstream sherpa-onnx.

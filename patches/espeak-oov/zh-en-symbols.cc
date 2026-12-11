@@ -1,5 +1,8 @@
 // sherpa-onnx/csrc/zh-en-symbols.cc
 //
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+//
 // Added by the matcha-icefall-tts build patch (patches/espeak-oov); not part
 // of upstream sherpa-onnx. See zh-en-symbols.h for the rules.
 

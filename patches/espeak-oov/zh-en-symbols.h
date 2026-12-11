@@ -1,5 +1,8 @@
 // sherpa-onnx/csrc/zh-en-symbols.h
 //
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+//
 // Rewrites symbols in mixed Chinese/English text into words before text
 // normalization, for the matcha-icefall-zh-en model. Added by the
 // matcha-icefall-tts build patch (patches/espeak-oov); not part of upstream

@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+# Adapted from sherpa-onnx cmake/espeak-ng-for-piper.cmake (commit 1a9d234ab,
+# Apache License 2.0, see LICENSES/Apache-2.0.txt); modified by
+# matcha-icefall-tts. Changes: Copyright (c) 2026 sherman-yang (matcha-icefall-tts).
+#
 # espeak-ng for the espeak-oov patch: upstream espeak-ng/espeak-ng, pinned to
 # a master commit. The source is fetched by commit with git and the checked-out
 # commit is verified, because the zip GitHub generates for a commit is not
