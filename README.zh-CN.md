@@ -20,13 +20,15 @@
   `a@b.com` → "A at B dot com";emoji 跳过不读。
 - ⚡ **流式播放**:读完第一句就开始出声,不用等整段合成完。
 - 🪶 **精简**:espeak-ng 数据只保留英文(0.9 MB,全部语言是 30.2 MB),去掉了用不到的库,
-  峰值内存比带英文词典的版本少约 79 MB(在 macOS 上实测)。
+  峰值内存比带英文词典的版本少约 79 MB(在 macOS 上实测)。int8 版的模型比 fp32 小 60%、快 36%,
+  峰值内存少 35%(macOS,6 段测试段落),试听听不出区别。
 - ✅ **每次构建都有测试**:20 句中英混合句、6 段长段落和一句符号句全部通过,才会发布 Release。
 
 ## 安装
 
-1. 从[最新版本](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)下载 APK
-   (arm64-v8a,Android 5.0 或更高)。
+1. 从 [Releases](https://github.com/sherman-yang/matcha-icefall-tts/releases) 下载 APK
+   (arm64-v8a,Android 5.0 或更高)。每次构建有两个:文件名以 `-int8` 结尾的那个(推荐:
+   大小约一半,更快,更省内存),以及保持原始模型精度的 fp32 版。两个只能装一个。
 2. 如果装了官方的 sherpa-onnx TTS 引擎,先卸载它:签名密钥不同。本仓库以后发布的版本
    可以互相直接覆盖安装。
 3. **设置 → 文字转语音输出** → 选择 sherpa-onnx 引擎。

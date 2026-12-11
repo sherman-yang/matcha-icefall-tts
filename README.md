@@ -25,15 +25,20 @@ back.
 - ⚡ **Streaming**: speech starts after the first sentence, not the whole text.
 - 🪶 **Lean**: English-only espeak-ng data (0.9 MB instead of 30.2 MB), no
   unused libraries, and about 79 MB less peak memory than an English-lexicon
-  build (measured on macOS).
+  build (measured on macOS). The int8 APK's models are 60% smaller, 36%
+  faster and use 35% less peak memory than fp32 (macOS, six test passages),
+  with no audible difference in a listening test.
 - ✅ **Tested on every build**: 20 mixed sentences, 6 long passages and a
   symbol sentence must pass before a release is published.
 
 ## Install
 
-1. Download the APK from the
-   [latest release](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)
-   (arm64-v8a, Android 5.0 or later).
+1. Download an APK from
+   [Releases](https://github.com/sherman-yang/matcha-icefall-tts/releases)
+   (arm64-v8a, Android 5.0 or later). Each build has two: the one whose file
+   name ends in `-int8` (recommended: about half the size, faster, less
+   memory) and the fp32 one with the original model precision. Only one can
+   be installed at a time.
 2. If the official sherpa-onnx TTS engine is installed, uninstall it first:
    the signing key is different. Later releases from this repository install
    over each other.
