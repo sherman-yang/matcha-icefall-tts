@@ -26,8 +26,8 @@
 
 ## 安装
 
-1. 从 [Releases](https://github.com/sherman-yang/matcha-icefall-tts/releases) 下载 APK
-   (arm64-v8a,Android 5.0 或更高)。每次构建有两个:文件名以 `-int8` 结尾的那个(推荐:
+1. 从[最新版本](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)下载 APK
+   (arm64-v8a,Android 5.0 或更高)。里面有两个:文件名以 `-int8` 结尾的那个(推荐:
    大小约一半,更快,更省内存),以及保持原始模型精度的 fp32 版。两个只能装一个。
 2. 如果装了官方的 sherpa-onnx TTS 引擎,先卸载它:签名密钥不同。本仓库以后发布的版本
    可以互相直接覆盖安装。
@@ -75,8 +75,9 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | `model_precision` | `both` | `fp32`(原始模型文件)、`int8`(两个模型都用 [`scripts/quantize-int8.py`](scripts/quantize-int8.py) 量化),或 `both`(两个任务并行) |
 | `onnxruntime_version` | `1.31.0` | APK 和 Linux 测试版本用的 ONNX Runtime([csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) 的发布版本) |
 
-APK 和测试音频会出现在运行页面的 artifacts 里,并发布成 GitHub Release,tag 为
-`apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov][-int8]`;int8 版 APK 的文件名也以 `-int8` 结尾。
+APK 和测试音频会出现在运行页面的 artifacts 里。所有构建任务都通过后,最后的发布任务把它们放进同一个
+GitHub Release,tag 为 `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`:int8 版 APK 的文件名
+以 `-int8` 结尾,测试音频以 `-fp32` 或 `-int8` 结尾。
 
 ## 签名密钥
 
@@ -174,9 +175,10 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
 - 没有开启 `espeak_oov` 的构建,用 PyPI 上相同版本的 sherpa-onnx 检查
   ([`scripts/check-english.py`](scripts/check-english.py))。
 
-Release 说明由 [`scripts/release-notes.sh`](scripts/release-notes.sh) 生成,列出输入参数、
-本仓库的提交、运行页面链接、APK 的 SHA-256、它的许可证,以及对应源码的链接;并附上
-`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `LICENSES/` 里的全部文件。用相同参数再跑一次,会替换该 Release 的文件和说明。
+Release 说明由 [`scripts/release-notes.sh`](scripts/release-notes.sh) 生成,列出每个 APK 的模型精度、
+大小和 SHA-256,以及输入参数、本仓库的提交、运行页面链接、许可证和对应源码的链接;并附上
+`LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `LICENSES/` 里的全部文件。用相同参数再跑一次,会替换该 Release
+的文件和说明;只编 fp32 或只编 int8 的运行,不会动另一种的文件。
 
 </details>
 

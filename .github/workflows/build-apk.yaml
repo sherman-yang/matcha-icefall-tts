@@ -5,7 +5,8 @@ name: build-tts-engine-apk
 
 # Builds the sherpa-onnx Android TTS engine APK for one model and one ABI,
 # straight from an upstream k2-fsa/sherpa-onnx tag, signs it with this repo's
-# own key, and checks that English is actually spoken.
+# own key, and checks that English is actually spoken. The fp32 and int8 APKs
+# are built in parallel; the publish job puts both in one GitHub Release.
 
 on:
   workflow_dispatch:
@@ -359,34 +360,82 @@ jobs:
           python3 self/scripts/check-english-cli.py cli-build/bin/sherpa-onnx-offline-tts \
             "$d" model/vocos-16khz-univ.onnx "$RUNNER_TEMP/espeak-ng-data" out
 
+      - name: Name test audio by model weights
+        run: |
+          for f in out/*.wav; do
+            mv -v "$f" "${f%.wav}-$MODEL_PRECISION.wav"
+          done
+
       - uses: actions/upload-artifact@v7
         with:
           name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}${{ matrix.precision == 'int8' && '-int8' || '' }}
           path: out/
           if-no-files-found: error
 
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      REF: ${{ inputs.ref }}
+      MODEL_DIR: ${{ inputs.model_dir }}
+      ABI: ${{ inputs.abi }}
+      ENGLISH_LEXICON: ${{ inputs.english_lexicon }}
+      ESPEAK_OOV: ${{ inputs.espeak_oov }}
+      ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
+      PRECISIONS: ${{ inputs.model_precision == 'both' && 'fp32 int8' || inputs.model_precision }}
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v7
+        with:
+          path: self
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sherpa-onnx-*
+          path: out
+          merge-multiple: true
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ inputs.ref }}
-          TAG: apk-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}${{ matrix.precision == 'int8' && '-int8' || '' }}
+          TAG: apk-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}
         run: |
           cd out
-          apk=$(ls *.apk)
+          ls -l
+          apks=(*.apk)
           REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
           COMMIT="$GITHUB_SHA" \
           RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            ../self/scripts/release-notes.sh "$apk" > "$RUNNER_TEMP/notes.md"
+            ../self/scripts/release-notes.sh "${apks[@]}" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
-          assets=("$apk" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md ../self/LICENSES/*)
+          assets=("${apks[@]}" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md ../self/LICENSES/*)
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber -R "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest -R "$GITHUB_REPOSITORY"
+            # Delete assets this run replaced or no longer produces. Files of a
+            # model precision this run did not build stay (an fp32 APK has no
+            # suffix; an int8 APK ends in -int8.apk; test audio ends in
+            # -fp32.wav or -int8.wav).
+            keep=" "
+            for a in "${assets[@]}"; do keep="$keep$(basename "$a") "; done
+            gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+              while IFS= read -r name; do
+                case "$keep" in *" $name "*) continue ;; esac
+                case "$name" in
+                  *-int8.apk | *-int8.wav) built=int8 ;;
+                  *-fp32.wav | *.apk) built=fp32 ;;
+                  *) built=all ;;
+                esac
+                case " $PRECISIONS all " in *" $built "*) ;; *) continue ;; esac
+                echo "deleting old asset: $name"
+                gh release delete-asset "$TAG" "$name" --yes -R "$GITHUB_REPOSITORY"
+              done
           else
             gh release create "$TAG" "${assets[@]}" \
               --target "$GITHUB_SHA" \
               --title "$TAG" \
               --notes-file "$RUNNER_TEMP/notes.md" \
+              --latest \
               -R "$GITHUB_REPOSITORY"
           fi
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[]|"  \(.name) \(.size)")'

@@ -2,14 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
 #
-# Print the GitHub Release notes for a built APK: build inputs, the APK's
-# SHA-256, the license, and where its Corresponding Source is.
+# Print the GitHub Release notes for the APKs of one build: build inputs, each
+# APK's model weights, size and SHA-256, the license, and where the
+# Corresponding Source is.
 #
-# Usage: scripts/release-notes.sh APK > notes.md
+# Usage: scripts/release-notes.sh APK [APK ...] > notes.md
+#
+# An APK whose file name ends in -int8.apk has int8 model weights; any other
+# has the original fp32 weights.
 #
 # Reads these environment variables (the workflow sets all of them):
 #   REF, MODEL_DIR, ABI, ENGLISH_LEXICON, ESPEAK_OOV,
-#   ONNXRUNTIME_VERSION, MODEL_PRECISION                workflow inputs
+#   ONNXRUNTIME_VERSION                                 workflow inputs
 #   REPO_URL   e.g. https://github.com/sherman-yang/matcha-icefall-tts
 #   COMMIT     this repository's commit that built the APK
 #   RUN_URL    URL of the workflow run
@@ -21,24 +25,46 @@
 
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
-  echo "Usage: $0 APK > notes.md" >&2
+if [ $# -lt 1 ]; then
+  echo "Usage: $0 APK [APK ...] > notes.md" >&2
   exit 1
 fi
-apk=$1
-: "${REF:?}" "${MODEL_DIR:?}" "${ABI:?}" "${ENGLISH_LEXICON:?}" "${ESPEAK_OOV:?}" "${ONNXRUNTIME_VERSION:?}" "${MODEL_PRECISION:?}"
+: "${REF:?}" "${MODEL_DIR:?}" "${ABI:?}" "${ENGLISH_LEXICON:?}" "${ESPEAK_OOV:?}" "${ONNXRUNTIME_VERSION:?}"
 : "${REPO_URL:?}" "${COMMIT:?}" "${RUN_URL:?}"
 
 here=$(cd "$(dirname "$0")" && pwd -P)
 cmake_file="$here/../patches/espeak-oov/cmake/espeak-ng.cmake"
 
-if command -v sha256sum > /dev/null 2>&1; then
-  sha=$(sha256sum "$apk" | cut -d ' ' -f 1)
-else
-  sha=$(shasum -a 256 "$apk" | cut -d ' ' -f 1)
-fi
+sha256() {
+  if command -v sha256sum > /dev/null 2>&1; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  else
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+  fi
+}
 
-espeak_refs=$(unzip -p "$apk" "lib/$ABI/libsherpa-onnx-jni.so" | strings | grep -ci espeak || true)
+apk_rows=""
+both_note=""
+if [ $# -gt 1 ]; then
+  both_note="
+The int8 APK is recommended: its models are about 60% smaller, faster and use
+less memory, with no audible difference in a listening test. Both have the
+same package name, so only one can be installed at a time.
+"
+fi
+espeak_refs=0
+for apk in "$@"; do
+  name=$(basename "$apk")
+  case "$name" in
+    *-int8.apk) weights=int8 ;;
+    *) weights=fp32 ;;
+  esac
+  mb=$(awk -v b="$(wc -c < "$apk")" 'BEGIN { printf "%.1f", b / 1048576 }')
+  apk_rows="$apk_rows| \`$name\` | $weights | $mb MB | \`$(sha256 "$apk")\` |
+"
+  n=$(unzip -p "$apk" "lib/$ABI/libsherpa-onnx-jni.so" | strings | grep -ci espeak || true)
+  [ "$n" -gt "$espeak_refs" ] && espeak_refs=$n
+done
 
 espeak_line=""
 if [ "$ESPEAK_OOV" = "true" ]; then
@@ -51,8 +77,11 @@ elif [ "$espeak_refs" -gt 0 ]; then
 fi
 
 cat <<EOF
-sherpa-onnx Android TTS engine APK for \`$MODEL_DIR\`, built by $RUN_URL
+sherpa-onnx Android TTS engine APKs for \`$MODEL_DIR\`, built by $RUN_URL
 
+| APK | Model weights | Size | SHA-256 |
+|---|---|---|---|
+$apk_rows$both_note
 | Input | Value |
 |---|---|
 | sherpa-onnx ref | \`$REF\` |
@@ -61,10 +90,7 @@ sherpa-onnx Android TTS engine APK for \`$MODEL_DIR\`, built by $RUN_URL
 | english_lexicon | \`$ENGLISH_LEXICON\` |
 | espeak_oov | \`$ESPEAK_OOV\` |
 | onnxruntime_version | \`$ONNXRUNTIME_VERSION\` |
-| model weights | \`$MODEL_PRECISION\` |
 | this repo commit | \`$COMMIT\` |
-
-APK SHA-256: \`$sha\`
 
 ## License
 EOF
@@ -72,7 +98,7 @@ EOF
 if [ "$espeak_refs" -gt 0 ]; then
   cat <<EOF
 
-This APK contains espeak-ng (GPL-3.0-or-later), so it is distributed under the
+These APKs contain espeak-ng (GPL-3.0-or-later), so they are distributed under the
 GNU General Public License v3.0 or later. Its Corresponding Source:
 
 - This repository at \`${COMMIT:0:7}\`: $REPO_URL/tree/$COMMIT
@@ -82,7 +108,7 @@ EOF
 else
   cat <<EOF
 
-This APK contains no espeak-ng and no code from this repository; its
+These APKs contain no espeak-ng and no code from this repository; their
 components are under the Apache License 2.0 and the MIT license. Source:
 
 - sherpa-onnx \`$REF\`: https://github.com/k2-fsa/sherpa-onnx/tree/$REF
@@ -101,5 +127,6 @@ utf8proc, KISS FFT and hclust-cpp) are attached.
 
 Uninstall an official sherpa-onnx TTS engine first (different signing key);
 releases from this repository install over each other. The \`.wav\` files are
-the test sentences from this build's English check.
+the test sentences from this build's English check, ending in \`-fp32\` or
+\`-int8\` for the models that spoke them.
 EOF

@@ -33,12 +33,12 @@ back.
 
 ## Install
 
-1. Download an APK from
-   [Releases](https://github.com/sherman-yang/matcha-icefall-tts/releases)
-   (arm64-v8a, Android 5.0 or later). Each build has two: the one whose file
-   name ends in `-int8` (recommended: about half the size, faster, less
-   memory) and the fp32 one with the original model precision. Only one can
-   be installed at a time.
+1. Download an APK from the
+   [latest release](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)
+   (arm64-v8a, Android 5.0 or later). It holds two: the one whose file name
+   ends in `-int8` (recommended: about half the size, faster, less memory)
+   and the fp32 one with the original model precision. Only one can be
+   installed at a time.
 2. If the official sherpa-onnx TTS engine is installed, uninstall it first:
    the signing key is different. Later releases from this repository install
    over each other.
@@ -91,9 +91,10 @@ package name, so installing one replaces the other.
 | `model_precision` | `both` | `fp32` (original model files), `int8` (both models quantized by [`scripts/quantize-int8.py`](scripts/quantize-int8.py)), or `both` as two parallel jobs |
 | `onnxruntime_version` | `1.31.0` | ONNX Runtime for the APK and the Linux test build (a [csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) release) |
 
-The APK and test audio appear in the run's artifacts and as a GitHub Release
-tagged `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov][-int8]`; the
-int8 APK's file name also ends in `-int8`.
+The APKs and test audio appear in the run's artifacts. Once every build job
+has passed, a final publish job puts them in one GitHub Release tagged
+`apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`: the int8 APK's file
+name ends in `-int8`, and the test audio ends in `-fp32` or `-int8`.
 
 ## Signing key
 
@@ -210,10 +211,12 @@ into the model's `lexicon.txt`.
   from PyPI ([`scripts/check-english.py`](scripts/check-english.py)).
 
 Release notes, written by [`scripts/release-notes.sh`](scripts/release-notes.sh),
-list the inputs, this repository's commit, the run URL, the APK's SHA-256,
-its license and links to its Corresponding Source; `LICENSE`,
-`THIRD_PARTY_NOTICES.md` and every file in `LICENSES/` are attached. Running the same inputs again replaces
-the release's files and notes.
+list each APK with its model weights, size and SHA-256, the inputs, this
+repository's commit, the run URL, the license and links to the Corresponding
+Source; `LICENSE`, `THIRD_PARTY_NOTICES.md` and every file in `LICENSES/` are
+attached. Running the same inputs again replaces the release's files and
+notes; a run that builds only fp32 or only int8 leaves the other's files in
+place.
 
 </details>
 
