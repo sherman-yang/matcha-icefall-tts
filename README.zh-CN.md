@@ -159,8 +159,9 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
 - 没有开启 `espeak_oov` 的构建,用 PyPI 上相同版本的 sherpa-onnx 检查
   ([`scripts/check-english.py`](scripts/check-english.py))。
 
-Release 说明会列出输入参数、espeak-ng 来源、本仓库的提交、运行页面链接和 APK 的 SHA-256。
-用相同参数再跑一次,会替换该 Release 的文件。
+Release 说明由 [`scripts/release-notes.sh`](scripts/release-notes.sh) 生成,列出输入参数、
+本仓库的提交、运行页面链接、APK 的 SHA-256、它的许可证,以及对应源码的链接;并附上
+`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。用相同参数再跑一次,会替换该 Release 的文件和说明。
 
 </details>
 

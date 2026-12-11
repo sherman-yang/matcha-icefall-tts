@@ -318,32 +318,12 @@ jobs:
         run: |
           cd out
           apk=$(ls *.apk)
-          sha=$(sha256sum "$apk" | cut -d ' ' -f 1)
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          {
-            echo "sherpa-onnx Android TTS engine APK, built by $run_url"
-            echo
-            echo "| Input | Value |"
-            echo "|---|---|"
-            echo "| sherpa-onnx ref | \`$REF\` |"
-            echo "| model_dir | \`$MODEL_DIR\` |"
-            echo "| abi | \`$ABI\` |"
-            echo "| english_lexicon | \`$ENGLISH_LEXICON\` |"
-            echo "| espeak_oov | \`$ESPEAK_OOV\` |"
-            if [ "$ESPEAK_OOV" = "true" ]; then
-              f=../self/patches/espeak-oov/cmake/espeak-ng.cmake
-              espeak_repo=$(sed -n -E 's/^ *set\(espeak_ng_GIT_REPOSITORY +"([^"]+)"\).*/\1/p' "$f" | head -n 1)
-              espeak_commit=$(sed -n -E 's/^ *set\(espeak_ng_GIT_COMMIT +"([0-9a-f]{40})"\).*/\1/p' "$f" | head -n 1)
-              echo "| espeak-ng source | $espeak_repo @ \`$espeak_commit\` |"
-            fi
-            echo "| this repo commit | \`$GITHUB_SHA\` |"
-            echo
-            echo "APK SHA-256: \`$sha\`"
-            echo
-            echo "The \`.wav\` files are the English check's test sentences."
-            echo "Signed with this repo's key: uninstall an official sherpa-onnx TTS engine first."
-          } > "$RUNNER_TEMP/notes.md"
-          assets=("$apk" ./*.wav)
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          COMMIT="$GITHUB_SHA" \
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            ../self/scripts/release-notes.sh "$apk" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+          assets=("$apk" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md)
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber -R "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" -R "$GITHUB_REPOSITORY"

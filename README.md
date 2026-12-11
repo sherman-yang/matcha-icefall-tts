@@ -182,9 +182,11 @@ into the model's `lexicon.txt`.
 - Builds without `espeak_oov` are checked with the same sherpa-onnx version
   from PyPI ([`scripts/check-english.py`](scripts/check-english.py)).
 
-Release notes list the inputs, the espeak-ng source, this repository's commit,
-the run URL and the APK's SHA-256. Running the same inputs again replaces the
-release's files.
+Release notes, written by [`scripts/release-notes.sh`](scripts/release-notes.sh),
+list the inputs, this repository's commit, the run URL, the APK's SHA-256,
+its license and links to its Corresponding Source; `LICENSE` and
+`THIRD_PARTY_NOTICES.md` are attached. Running the same inputs again replaces
+the release's files and notes.
 
 </details>
 
