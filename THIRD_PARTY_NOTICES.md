@@ -24,6 +24,7 @@ last state with espeak-ng.
 `patches/espeak-oov/apply.py` also modifies these sherpa-onnx files at build
 time: `CMakeLists.txt`, `sherpa-onnx/csrc/CMakeLists.txt`,
 `sherpa-onnx/csrc/offline-tts-matcha-impl.h`, `build-android-*.sh`,
+`cmake/kissfft.cmake`, `cmake/simple-sentencepiece.cmake`,
 `android/SherpaOnnxTtsEngine/app/build.gradle.kts`, `TtsEngine.kt` and
 `MainActivity.kt`. Those files are not stored in this repository; the workflow
 checks them out from the sherpa-onnx tag given as `ref` and modifies the
@@ -31,8 +32,10 @@ runner's copy. The changes are described in `README.md`.
 
 ## Components in the built APKs
 
-Versions are those of an APK built from sherpa-onnx `v2.0.4` (the dependency
-versions come from that tag's `cmake/*.cmake` and `build-android-*.sh`).
+Versions are those of an APK built from sherpa-onnx `v2.0.4` with the
+workflow's defaults: dependency versions come from that tag's `cmake/*.cmake`,
+except ONNX Runtime (the `onnxruntime_version` input), KISS FFT and
+simple-sentencepiece (pinned by `patches/espeak-oov/apply.py`).
 
 ### Native code (`libsherpa-onnx-jni.so`, `libonnxruntime.so`)
 
@@ -40,17 +43,17 @@ versions come from that tag's `cmake/*.cmake` and `build-android-*.sh`).
 |---|---|---|---|---|
 | sherpa-onnx | `v2.0.4` | Apache-2.0 | Xiaomi Corporation and contributors | <https://github.com/k2-fsa/sherpa-onnx> |
 | espeak-ng | commit `5790a03` | GPL-3.0-or-later ([`LICENSE`](LICENSE)) | Copyright (C) 2005 to 2013 Jonathan Duddington; Copyright (C) 2013-2017 Reece H. Dunn; and contributors | <https://github.com/espeak-ng/espeak-ng> |
-| ONNX Runtime (prebuilt Android library) | `1.28.2` | MIT ([`LICENSES/onnxruntime-MIT.txt`](LICENSES/onnxruntime-MIT.txt)); its bundled third-party components are listed in [ThirdPartyNotices.txt at v1.28.2](https://github.com/microsoft/onnxruntime/blob/v1.28.2/ThirdPartyNotices.txt) | Microsoft Corporation | <https://github.com/microsoft/onnxruntime>, binary from <https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2> |
+| ONNX Runtime (prebuilt Android library) | `1.31.0` | MIT ([`LICENSES/onnxruntime-MIT.txt`](LICENSES/onnxruntime-MIT.txt)); its bundled third-party components are listed in [ThirdPartyNotices.txt at v1.31.0](https://github.com/microsoft/onnxruntime/blob/v1.31.0/ThirdPartyNotices.txt) | Microsoft Corporation | <https://github.com/microsoft/onnxruntime>, binary from <https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.31.0> |
 | kaldi-native-fbank | `v1.23.3` | Apache-2.0 | see the project's LICENSE | <https://github.com/csukuangfj/kaldi-native-fbank> |
 | kaldi_native_io | `v1.23.2` | Apache-2.0 (Kaldi legal notices) | see the project's LICENSE | <https://github.com/csukuangfj/kaldi_native_io> |
 | kaldi-decoder | `v0.6.5` | Apache-2.0 | see the project's LICENSE | <https://github.com/k2-fsa/kaldi-decoder> |
 | kaldi-hmm-gmm | `v1.4.0` | Apache-2.0 (Kaldi legal notices) | see the project's LICENSE | <https://github.com/csukuangfj/kaldi-hmm-gmm> |
 | kaldifst | `v1.9.2` | Apache-2.0 (Kaldi legal notices) | see the project's LICENSE | <https://github.com/k2-fsa/kaldifst> |
 | OpenFst (sherpa-onnx fork) | `v1.8.5-2026-11-21` | Apache-2.0 | the OpenFst authors (see the project's AUTHORS) | <https://github.com/csukuangfj/openfst> |
-| simple-sentencepiece | `v0.7` | Apache-2.0 | see the project's LICENSE | <https://github.com/pkufool/simple-sentencepiece> |
+| simple-sentencepiece | `v0.12` | Apache-2.0 | see the project's LICENSE | <https://github.com/pkufool/simple-sentencepiece> |
 | nlohmann/json | `v3.12.0` | MIT ([`LICENSES/nlohmann-json-MIT.txt`](LICENSES/nlohmann-json-MIT.txt)) | Copyright (c) 2013-2025 Niels Lohmann | <https://github.com/nlohmann/json> |
 | utf8proc | `v2.12.0` | MIT and the Unicode data license ([`LICENSES/utf8proc-LICENSE.md`](LICENSES/utf8proc-LICENSE.md)) | Copyright © 2014-2021 Steven G. Johnson, Jiahao Chen, Tony Kelman, Jonas Fonseca and contributors; Copyright (c) 2009, 2013 Public Software Group e. V.; Copyright (c) 1991-2007 Unicode, Inc. | <https://github.com/JuliaStrings/utf8proc> |
-| KISS FFT | commit `febd4ca` | BSD-3-Clause ([`LICENSES/kissfft-BSD-3-Clause.txt`](LICENSES/kissfft-BSD-3-Clause.txt)) | Copyright (c) 2003-2010 Mark Borgerding | <https://github.com/mborgerding/kissfft> |
+| KISS FFT | commit `de93ec3` | BSD-3-Clause ([`LICENSES/kissfft-BSD-3-Clause.txt`](LICENSES/kissfft-BSD-3-Clause.txt)) | Copyright (c) 2003-2010 Mark Borgerding | <https://github.com/mborgerding/kissfft> |
 | hclust-cpp (fastcluster) | `2026-02-25` | BSD-2-Clause ([`LICENSES/hclust-cpp-BSD-2-Clause.txt`](LICENSES/hclust-cpp-BSD-2-Clause.txt)) | © 2011 Daniel Müllner; © 2018 Christoph Dalitz | <https://github.com/csukuangfj/hclust-cpp> |
 | Eigen | `5.0.1` | MPL-2.0 ([`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt)) | the Eigen authors | Source Code Form: <https://gitlab.com/libeigen/eigen/-/tree/5.0.1> |
 

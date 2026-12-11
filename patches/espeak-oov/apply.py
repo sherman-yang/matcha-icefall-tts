@@ -29,7 +29,10 @@ native:
     data_dir is set; when it is, NormalizeText first applies the symbol
     rules of zh-en-symbols.h; at the OOV branches of TokenizeFromLexiconStr
     it tries the IPA (||) lexicon, then espeak-ng, before skipping the word;
-  - build-android-*.sh: turns off the espeak-ng executable and tests.
+  - build-android-*.sh: turns off the espeak-ng executable and tests;
+  - cmake/kissfft.cmake and cmake/simple-sentencepiece.cmake: fetch newer
+    versions than sherpa-onnx pins (KISS_FFT_COMMIT, SIMPLE_SENTENCEPIECE_COMMIT
+    below) by git commit, so git verifies the content.
 
 kotlin:
   - copies <modelDir>/espeak-ng-data from the APK assets to the app's external
@@ -216,6 +219,50 @@ def patch_native(root):
             + "    -DBUILD_ESPEAK_NG_EXE=OFF \\\n"
             + "    -DBUILD_ESPEAK_NG_TESTS=OFF \\\n",
         )
+
+    # 4. Newer dependencies than sherpa-onnx pins.
+    upgrade_dependency(
+        os.path.join(root, "cmake", "kissfft.cmake"),
+        "kissfft",
+        "https://github.com/mborgerding/kissfft.git",
+        KISS_FFT_COMMIT,
+    )
+    upgrade_dependency(
+        os.path.join(root, "cmake", "simple-sentencepiece.cmake"),
+        "simple-sentencepiece",
+        "https://github.com/pkufool/simple-sentencepiece.git",
+        SIMPLE_SENTENCEPIECE_COMMIT,
+    )
+
+
+# KISS FFT master, 2026-11-15 (sherpa-onnx v2.0.4 pins febd4ca, 2025-05-28).
+KISS_FFT_COMMIT = "de93ec32a1bed6360d6c37a71bea4d984394bb42"
+# simple-sentencepiece v0.12 (sherpa-onnx v2.0.4 pins v0.7).
+SIMPLE_SENTENCEPIECE_COMMIT = "f5bbef86054f7cc266b96e1159258981437ea5de"
+
+
+def upgrade_dependency(cmake_file, name, git_url, commit):
+    """Point a sherpa-onnx FetchContent download at a git commit instead of an archive."""
+    import re
+
+    with open(cmake_file, encoding="utf-8") as f:
+        s = f.read()
+    url_line = re.compile(r'^  set\(' + re.escape(name) + r'_URL  "https://[^"]+"\)\n', re.M)
+    hash_line = re.compile(r'^  set\(' + re.escape(name) + r'_HASH "SHA256=[0-9a-f]{64}"\)\n', re.M)
+    declare = re.compile(
+        r'(FetchContent_Declare\(' + re.escape(name) + r'\n)\s+URL\n\s+\$\{' + re.escape(name)
+        + r'_URL\}\n\s+URL_HASH\s+\$\{' + re.escape(name) + r'_HASH\}\n'
+    )
+    for pattern in (url_line, hash_line, declare):
+        if len(pattern.findall(s)) != 1:
+            sys.exit(f"{cmake_file}: expected one match of {pattern.pattern}")
+    s = url_line.sub(f'  set({name}_URL  "{git_url}")\n', s)
+    s = hash_line.sub(f'  set({name}_GIT_COMMIT "{commit}")\n', s)
+    s = declare.sub(
+        lambda m: m.group(1) + f"    GIT_REPOSITORY ${{{name}_URL}}\n    GIT_TAG ${{{name}_GIT_COMMIT}}\n", s
+    )
+    with open(cmake_file, "w", encoding="utf-8") as f:
+        f.write(s)
 
 
 KOTLIN_COPY = '''

@@ -38,6 +38,10 @@ on:
         required: true
         default: false
         type: boolean
+      onnxruntime_version:
+        description: "ONNX Runtime version (a release of csukuangfj/onnxruntime-libs with Android and Linux builds)"
+        required: true
+        default: "1.31.0"
 
 permissions:
   contents: write  # create the GitHub Release with the APK
@@ -55,14 +59,15 @@ jobs:
       ABI: ${{ inputs.abi }}
       ENGLISH_LEXICON: ${{ inputs.english_lexicon }}
       ESPEAK_OOV: ${{ inputs.espeak_oov }}
+      ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
     steps:
       - name: Checkout this repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: self
 
       - name: Checkout k2-fsa/sherpa-onnx@${{ inputs.ref }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: k2-fsa/sherpa-onnx
           ref: ${{ inputs.ref }}
@@ -77,12 +82,12 @@ jobs:
           # runs `git checkout .` in sherpa-onnx after building native libs.
           cp -a sherpa-onnx sherpa-onnx-cli
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -181,6 +186,7 @@ jobs:
           export EN_LEXICON_FILE="$RUNNER_TEMP/lexicon-en-us.txt"
           export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
           export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
+          export SHERPA_ONNX_ONNXRUNTIME_VERSION="$ONNXRUNTIME_VERSION"
           ./build-apk-tts-engine.sh
           ls -lh apks/
 
@@ -191,6 +197,11 @@ jobs:
           test "$(echo "$apk" | wc -l)" -eq 1
           unzip -l "$apk" > contents.txt
           grep "lib/$ABI/libsherpa-onnx-jni.so" contents.txt
+          if ! unzip -p "$apk" "lib/$ABI/libonnxruntime.so" | strings | grep -qxF "$ONNXRUNTIME_VERSION"; then
+            echo "::error::lib/$ABI/libonnxruntime.so is not ONNX Runtime $ONNXRUNTIME_VERSION"
+            exit 1
+          fi
+          echo "ONNX Runtime in APK: $ONNXRUNTIME_VERSION"
           if [ "$ENGLISH_LEXICON" = "true" ]; then
             e=$(unzip -p "$apk" "assets/$MODEL_DIR/lexicon.txt" | grep -c ' || ' || true)
             echo "English (||) entries in assets/$MODEL_DIR/lexicon.txt: $e"
@@ -279,6 +290,13 @@ jobs:
       - name: Check English with patched CLI (espeak-oov)
         if: inputs.model_dir == 'matcha-icefall-zh-en' && inputs.espeak_oov
         run: |
+          ort=onnxruntime-linux-x64-glibc2_17-Release-$ONNXRUNTIME_VERSION
+          curl -sSL -o "$RUNNER_TEMP/ort.zip" \
+            "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$ONNXRUNTIME_VERSION/$ort.zip"
+          unzip -q "$RUNNER_TEMP/ort.zip" -d "$RUNNER_TEMP"
+          export SHERPA_ONNXRUNTIME_LIB_DIR="$RUNNER_TEMP/$ort/lib"
+          export SHERPA_ONNXRUNTIME_INCLUDE_DIR="$RUNNER_TEMP/$ort/include"
+          export LD_LIBRARY_PATH="$SHERPA_ONNXRUNTIME_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           cmake -S sherpa-onnx-cli -B cli-build \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=ON \
@@ -304,7 +322,7 @@ jobs:
           python3 self/scripts/check-english-cli.py cli-build/bin/sherpa-onnx-offline-tts \
             "$d" model/vocos-16khz-univ.onnx "$RUNNER_TEMP/espeak-ng-data" out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}
           path: out/

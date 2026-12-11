@@ -49,6 +49,9 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 |---|---|
 | sherpa-onnx | `v2.0.4`(任何 2.x 标签都能编译) |
 | espeak-ng | 上游 master `5790a03`(2026-12-10),按 git 提交固定 |
+| ONNX Runtime | `1.31.0`(workflow 参数 `onnxruntime_version`;sherpa-onnx v2.0.4 固定的是 1.28.2) |
+| KISS FFT | master `de93ec3`(2026-11-15),按 git 提交固定(sherpa-onnx 固定的是 `febd4ca`) |
+| simple-sentencepiece | `v0.12`,按 git 提交固定(sherpa-onnx 固定的是 v0.7) |
 | 模型 | `matcha-icefall-zh-en`,配 `vocos-16khz-univ.onnx` 声码器 |
 
 ## 自己编译
@@ -63,6 +66,7 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | `abi` | `arm64-v8a` | CPU 架构 |
 | `espeak_oov` | `true` | 把 espeak-ng 加回来读英文 |
 | `english_lexicon` | `false` | 另外合并上游的英文词典(更占内存,读音相同) |
+| `onnxruntime_version` | `1.31.0` | APK 和 Linux 测试版本用的 ONNX Runtime([csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) 的发布版本) |
 
 APK 和测试音频会出现在运行页面的 artifacts 里,并发布成 GitHub Release,tag 为
 `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`。
@@ -98,7 +102,8 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
   - 加入 `zh-en-symbols.{h,cc}`(下面的符号规则);
   - `offline-tts-matcha-impl.h`:在规则 FST 之前套用符号规则;遇到词典里没有的英文词,
     先查 IPA(`||`)词典,再交给 espeak-ng,最后才跳过;
-  - `build-android-*.sh`:关闭 espeak-ng 的可执行程序和测试。
+  - `build-android-*.sh`:关闭 espeak-ng 的可执行程序和测试;
+  - `cmake/kissfft.cmake`、`cmake/simple-sentencepiece.cmake`:按 git 提交下载上表里更新的版本。
 - **`apply.py kotlin TtsEngine.kt`**
   - 第一次启动时(以及每次更新后)把 `<modelDir>/espeak-ng-data` 从 APK 里拷出来,
     并把这个路径作为 `dataDir` 传入;
@@ -151,9 +156,9 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
 <details>
 <summary><b>每次构建检查什么</b></summary>
 
-- **APK**:JNI 库里有 espeak;espeak-ng 数据是只含英文的那一套(有 `en_dict`,没有
+- **APK**:`libonnxruntime.so` 是指定的 ONNX Runtime 版本;JNI 库里有 espeak;espeak-ng 数据是只含英文的那一套(有 `en_dict`,没有
   `cmn_dict`);没有 `libpiper-phonemize-jni.so`。开启 `english_lexicon` 时,词典里有英文条目。
-- **语音**:用同一份打过补丁的源码编出 Linux 版本(和 APK 一样用动态库),读一句纯英文句、
+- **语音**:用同一份打过补丁的源码和同一个 ONNX Runtime 版本编出 Linux 版本(和 APK 一样用动态库),读一句纯英文句、
   一句词典外单词句(ChatGPT、Kubernetes)、一句符号句,以及
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt)(20 句)和
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt)(6 段)。只要有英文词被跳过,

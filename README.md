@@ -59,6 +59,9 @@ GitHub Release. This repository never stores or changes upstream source.
 |---|---|
 | sherpa-onnx | `v2.0.4` (any 2.x tag can be built) |
 | espeak-ng | upstream master `5790a03` (2026-12-10), pinned by git commit |
+| ONNX Runtime | `1.31.0` (workflow input `onnxruntime_version`; sherpa-onnx v2.0.4 pins 1.28.2) |
+| KISS FFT | master `de93ec3` (2026-11-15), pinned by git commit (sherpa-onnx pins `febd4ca`) |
+| simple-sentencepiece | `v0.12`, pinned by git commit (sherpa-onnx pins v0.7) |
 | Model | `matcha-icefall-zh-en` with the `vocos-16khz-univ.onnx` vocoder |
 
 ## Build it yourself
@@ -74,6 +77,7 @@ GitHub Release. This repository never stores or changes upstream source.
 | `abi` | `arm64-v8a` | CPU type |
 | `espeak_oov` | `true` | Put espeak-ng back for English |
 | `english_lexicon` | `false` | Also merge upstream's English lexicon (more memory, same pronunciation) |
+| `onnxruntime_version` | `1.31.0` | ONNX Runtime for the APK and the Linux test build (a [csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) release) |
 
 The APK and test audio appear in the run's artifacts and as a GitHub Release
 tagged `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`.
@@ -112,7 +116,9 @@ APK without English.
   - `offline-tts-matcha-impl.h`: applies the symbol rules before the rule
     FSTs; for an English word missing from the lexicon it tries the IPA (`||`)
     lexicon, then espeak-ng, and only then skips it;
-  - `build-android-*.sh`: turns off the espeak-ng executable and tests.
+  - `build-android-*.sh`: turns off the espeak-ng executable and tests;
+  - `cmake/kissfft.cmake`, `cmake/simple-sentencepiece.cmake`: fetch the
+    newer versions in the table above by git commit.
 - **`apply.py kotlin TtsEngine.kt`**
   - copies `<modelDir>/espeak-ng-data` out of the APK on first launch (and
     after each update) and passes that path as `dataDir`;
@@ -171,12 +177,13 @@ into the model's `lexicon.txt`.
 <details>
 <summary><b>What every build is checked for</b></summary>
 
-- **APK**: the JNI library contains espeak; the espeak-ng data is the
+- **APK**: `libonnxruntime.so` is the requested ONNX Runtime version; the JNI
+  library contains espeak; the espeak-ng data is the
   English-only set (`en_dict` present, `cmn_dict` absent); no
   `libpiper-phonemize-jni.so`. With `english_lexicon`, the lexicon has English
   entries.
-- **Speech**, from a Linux build of the same patched source (shared libraries,
-  like the APK): an English-only sentence, out-of-lexicon words (ChatGPT,
+- **Speech**, from a Linux build of the same patched source and the same ONNX
+  Runtime version (shared libraries, like the APK): an English-only sentence, out-of-lexicon words (ChatGPT,
   Kubernetes), a symbol sentence,
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt) (6 passages). The
