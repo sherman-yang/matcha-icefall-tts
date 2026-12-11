@@ -48,7 +48,12 @@ kotlin:
     screen, as GPLv3 section 5(d) asks of interactive user interfaces, and a
     build label under it: model, weights (fp32/int8), sherpa-onnx tag and
     ONNX Runtime version, read from the environment variables MODEL_DIR,
-    MODEL_PRECISION, SHERPA_ONNX_REF and ONNXRUNTIME_VERSION.
+    MODEL_PRECISION, SHERPA_ONNX_REF and ONNXRUNTIME_VERSION (plus "· R8"
+    when SHRINK_CODE is true).
+  - with SHRINK_CODE=true: turns on R8 for the release build
+    (isMinifyEnabled, isShrinkResources) and adds keep rules for every class
+    in com.k2fsa.sherpa.onnx.** (the native code looks up its classes,
+    fields and callback methods by name) and for kotlin.jvm.functions.
 """
 
 import os
@@ -367,6 +372,34 @@ LEGAL_NOTICE = (
 )
 
 
+def shrink_code():
+    v = os.environ.get("SHRINK_CODE", "false")
+    if v not in ("true", "false"):
+        sys.exit(f"SHRINK_CODE must be true or false, not {v!r}")
+    return v == "true"
+
+
+MINIFY_OFF = "            isMinifyEnabled = false\n"
+MINIFY_ON = "            isMinifyEnabled = true\n            isShrinkResources = true\n"
+KEEP_RULES = """
+# matcha-icefall-tts: libsherpa-onnx-jni.so finds these classes, their fields
+# and the generation callback's invoke method by name, so R8 must not rename
+# or remove them.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class kotlin.jvm.functions.** { *; }
+-keepclassmembers class * implements kotlin.jvm.functions.Function1 {
+    *** invoke(...);
+}
+"""
+
+
+def enable_r8(app_dir):
+    edit(os.path.join(app_dir, "build.gradle.kts"), MINIFY_OFF, MINIFY_ON)
+    rules = os.path.join(app_dir, "proguard-rules.pro")
+    with open(rules, "a", encoding="utf-8") as f:
+        f.write(KEEP_RULES)
+
+
 BUILD_LABEL_VARS = ("MODEL_DIR", "MODEL_PRECISION", "SHERPA_ONNX_REF", "ONNXRUNTIME_VERSION")
 
 
@@ -379,6 +412,8 @@ def build_label():
         f"Model: {e['MODEL_DIR']} · {e['MODEL_PRECISION']} · "
         f"sherpa-onnx {e['SHERPA_ONNX_REF']} · ONNX Runtime {e['ONNXRUNTIME_VERSION']}"
     )
+    if shrink_code():
+        label += " · R8"
     # Kotlin string literal: escape backslashes, quotes and template dollars.
     label = label.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
     return (
@@ -397,6 +432,8 @@ def add_legal_notice(tts_engine_kt):
 def patch_kotlin(path):
     add_legal_notice(path)  # first: fails before any edit if the label variables are missing
     remove_piper_phonemize(path)
+    if shrink_code():
+        enable_r8(os.path.abspath(path).split(os.sep + os.path.join("src", "main", "java") + os.sep)[0])
     edit(
         path,
         "import android.util.Log\n",

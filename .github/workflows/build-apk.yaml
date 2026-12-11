@@ -52,6 +52,16 @@ on:
           - both
           - fp32
           - int8
+      shrink_code:
+        description: "Turn on R8 code and resource shrinking for the app (keep rules in patches/espeak-oov/apply.py)"
+        required: true
+        default: false
+        type: boolean
+      publish:
+        description: "Publish the APKs as a GitHub Release (off: the run's artifacts only, e.g. for a test build)"
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: write  # create the GitHub Release with the APK
@@ -76,6 +86,7 @@ jobs:
       ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
       MODEL_PRECISION: ${{ matrix.precision }}
       SHERPA_ONNX_REF: ${{ inputs.ref }}
+      SHRINK_CODE: ${{ inputs.shrink_code }}
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v7
@@ -250,6 +261,23 @@ jobs:
               exit 1
             fi
           fi
+          if [ "$SHRINK_CODE" = "true" ]; then
+            # R8 must keep every class the native code looks up by name.
+            unzip -o -q "$apk" 'classes*.dex' -d dex
+            cat dex/classes*.dex | strings > dex-strings.txt
+            classes=$(grep -oE '^(data )?class [A-Za-z0-9]+' sherpa-onnx/kotlin-api/Tts.kt | awk '{print $NF}')
+            missing=""
+            for c in $classes; do
+              grep -qF "Lcom/k2fsa/sherpa/onnx/$c;" dex-strings.txt || missing="$missing $c"
+            done
+            grep -qF "Lkotlin/jvm/functions/Function1;" dex-strings.txt || missing="$missing kotlin.jvm.functions.Function1"
+            if [ -n "$missing" ]; then
+              echo "::error::R8 renamed or removed classes the native code needs:$missing"
+              exit 1
+            fi
+            echo "R8 kept all $(echo "$classes" | wc -w) sherpa-onnx Kotlin API classes and Function1"
+            echo "dex files: $(ls dex | tr '\n' ' ')($(cat dex/classes*.dex | wc -c) bytes)"
+          fi
           if [ "$ESPEAK_OOV" = "true" ]; then
             grep "assets/$MODEL_DIR/espeak-ng-data/en_dict" contents.txt
             if grep -q "assets/$MODEL_DIR/espeak-ng-data/cmn_dict" contents.txt; then
@@ -374,6 +402,7 @@ jobs:
 
   publish:
     needs: build
+    if: inputs.publish
     runs-on: ubuntu-latest
     env:
       REF: ${{ inputs.ref }}

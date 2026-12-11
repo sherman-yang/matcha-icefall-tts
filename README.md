@@ -90,6 +90,8 @@ package name, so installing one replaces the other.
 | `english_lexicon` | `false` | Also merge upstream's English lexicon (more memory, same pronunciation) |
 | `model_precision` | `both` | `fp32` (original model files), `int8` (both models quantized by [`scripts/quantize-int8.py`](scripts/quantize-int8.py)), or `both` as two parallel jobs |
 | `onnxruntime_version` | `1.31.0` | ONNX Runtime for the APK and the Linux test build (a [csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) release) |
+| `shrink_code` | `false` | Turn on R8 code and resource shrinking for the app; keep rules protect every class the native code looks up by name, and the build fails if one is missing from the APK's code |
+| `publish` | `true` | Publish a GitHub Release; `false` leaves the APKs in the run's artifacts only, e.g. for a test build |
 
 The APKs and test audio appear in the run's artifacts. Once every build job
 has passed, a final publish job puts them in one GitHub Release tagged
@@ -142,7 +144,10 @@ APK without English.
   - shows the GPL notice (copyright, no warranty, license, link to the source
     and licenses) on the app's main screen, as GPLv3 section 5(d) asks, and
     under it a build label, e.g. `Model: matcha-icefall-zh-en · int8 ·
-    sherpa-onnx v2.0.4 · ONNX Runtime 1.31.0`.
+    sherpa-onnx v2.0.4 · ONNX Runtime 1.31.0` (with `· R8` when
+    `shrink_code` is on).
+  - with `shrink_code`: turns on R8 for the release build and adds keep
+    rules for `com.k2fsa.sherpa.onnx.**` and the Kotlin function interfaces.
 
 </details>
 

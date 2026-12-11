@@ -74,6 +74,8 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | `english_lexicon` | `false` | 另外合并上游的英文词典(更占内存,读音相同) |
 | `model_precision` | `both` | `fp32`(原始模型文件)、`int8`(两个模型都用 [`scripts/quantize-int8.py`](scripts/quantize-int8.py) 量化),或 `both`(两个任务并行) |
 | `onnxruntime_version` | `1.31.0` | APK 和 Linux 测试版本用的 ONNX Runtime([csukuangfj/onnxruntime-libs](https://github.com/csukuangfj/onnxruntime-libs/releases) 的发布版本) |
+| `shrink_code` | `false` | 为 App 打开 R8 代码和资源压缩;保留规则保护 C++ 引擎按名字查找的每个类,APK 代码里缺了任何一个,构建就失败 |
+| `publish` | `true` | 发布 GitHub Release;`false` 时 APK 只留在运行页面的 artifacts 里,例如用于测试编译 |
 
 APK 和测试音频会出现在运行页面的 artifacts 里。所有构建任务都通过后,最后的发布任务把它们放进同一个
 GitHub Release,tag 为 `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`:int8 版 APK 的文件名
@@ -119,7 +121,9 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
     从不打开(在 2.0.2 的 APK 里,它多带了一份 espeak-ng-data 和四个 `.so` 文件);
   - 按 GPLv3 第 5(d) 条的要求,在 App 主界面显示 GPL 声明(版权、无担保、许可证、
     源码和许可证文本的链接),下面再显示一行构建标识,例如
-    `Model: matcha-icefall-zh-en · int8 · sherpa-onnx v2.0.4 · ONNX Runtime 1.31.0`。
+    `Model: matcha-icefall-zh-en · int8 · sherpa-onnx v2.0.4 · ONNX Runtime 1.31.0`(打开 `shrink_code`
+    时后面加 `· R8`)。
+  - 打开 `shrink_code` 时:为 release 构建打开 R8,并为 `com.k2fsa.sherpa.onnx.**` 和 Kotlin 函数接口加上保留规则。
 
 </details>
 
