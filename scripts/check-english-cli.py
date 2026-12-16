@@ -83,6 +83,13 @@ MAX_UNCLOSED_LINKS_SECONDS = 15.0
 MIN_EN_SECONDS = 1.0
 
 
+def short(words, limit=10):
+    """The first words of a list, so one long line cannot flood the CI log."""
+    if len(words) <= limit:
+        return str(words)
+    return f"{words[:limit]} and {len(words) - limit} more"
+
+
 def main() -> None:
     if len(sys.argv) != 6:
         sys.exit(__doc__)
@@ -120,9 +127,9 @@ def main() -> None:
         symbol_rules = re.findall(r"After symbol rules: (.*)", log)
         symbol_text = symbol_rules[-1] if symbol_rules else ""
         print(f"{os.path.basename(path)}: {sec:.2f}s, espeak-ng {espeak}, "
-              f"skipped {skipped}  <- {text[:50]}")
+              f"skipped {short(skipped)}  <- {text[:50]}")
         if english_skipped:
-            failures.append(f"English skipped {english_skipped} in: {text[:60]}")
+            failures.append(f"English skipped {short(english_skipped)} in: {text[:60]}")
         return sec, final_text, symbol_text
 
     def concat(paths, out):
