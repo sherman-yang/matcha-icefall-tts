@@ -25,10 +25,10 @@ Fails if:
     letter (English must never be skipped);
   - the English-only sentence yields less than 1 second of audio;
   - the symbol sentence, after the symbol rules and the rule FSTs, does not
-    contain each expected reading (一百元, 百分之五十, 二十五摄氏度,
-    "A at B dot com", "X dot I O slash A underscore B"), still contains the
-    emoji, or contains two spaces in a row or a space next to Chinese
-    punctuation (each would add a pause);
+    contain each expected reading (一百元, 百分之五十, 二十五度, 十八度,
+    七十七华氏度, 一百华氏度, 九十度, "A at B dot com", "X dot I O slash A
+    underscore B"), still contains the emoji, or contains two spaces in a row
+    or a space next to Chinese punctuation (each would add a pause);
   - the e-mail line still contains invisible characters after the symbol
     rules;
   - a Markdown line, after the symbol rules, still contains markup or a link
@@ -55,11 +55,15 @@ TESTS = os.path.join(HERE, "..", "tests")
 
 EN_ONLY = "machine learning, artificial intelligence, Paris."
 EN_OOV = "ChatGPT runs on my iPhone, Kubernetes and WiFi."
-SYMBOLS = "价格¥100，涨幅50%，温度25℃，邮箱 a@b.com，网址 https://x.io/a_b 😀"
+SYMBOLS = "价格¥100，涨幅50%，温度25℃，体感18°C，室外77°F，最高100℉，转90°，邮箱 a@b.com，网址 https://x.io/a_b 😀"
 SYMBOL_EXPECT = [
     "一百元",
     "百分之五十",
-    "二十五摄氏度",
+    "二十五度",
+    "十八度",
+    "七十七华氏度",
+    "一百华氏度",
+    "九十度",
     "A at B dot com",
     "X dot I O slash A underscore B",
 ]

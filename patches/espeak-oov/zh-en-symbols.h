@@ -36,7 +36,8 @@ namespace sherpa_onnx {
 //   5. ¥ / ￥ before a number -> the number + 元 (¥100 -> 100元);
 //      any other ¥ / ￥ -> 元;
 //   6. a number followed by % or ％ -> 百分之 + the number (50% -> 百分之50);
-//   7. ℃ -> 摄氏度, ℉ -> 华氏度;
+//   7. ℃ and °C -> 度, ℉ and °F -> 华氏度 (25°C -> 25度,
+//      25°F -> 25华氏度); any other ° -> 度 (90° -> 90度);
 //   8. runs of spaces become one space, and spaces next to Chinese or
 //      sentence punctuation are removed (no extra pauses).
 // Digits are left as digits; the model's rule FSTs turn them into Chinese.

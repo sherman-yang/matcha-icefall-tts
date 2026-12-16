@@ -20,10 +20,15 @@ back.
   Kubernetes), with the latest espeak-ng.
 - 🀄 **Chinese numbers, dates and phone numbers** via the model's rule FSTs
   (`100` → 一百).
-- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `50%` → 百分之五十, `25℃` →
-  二十五摄氏度, `a@b.com` → "A at B dot com"; emoji, invisible characters
-  (e-mail preview padding) and Markdown markup (`#`, `**`, `|`, link targets)
-  are skipped.
+- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `50%` → 百分之五十, `25℃` and
+  `25°C` → 二十五度, `77℉` and `77°F` → 七十七华氏度, `a@b.com` →
+  "A at B dot com"; emoji, invisible characters (e-mail preview padding) and
+  Markdown markup (`#`, `**`, `|`, link targets) are skipped.
+- 🛡️ **Doesn't crash on odd text**: a sentence of more than 400 phoneme ids
+  (an overlong word included) is split at a word boundary, text with nothing
+  to read gives 0.1 s of silence instead of an error, and the inline Markdown
+  rules only run on lines up to 4 KB, so a crafted long line can't stall the
+  engine.
 - ⚡ **Streaming**: speech starts after the first sentence, not the whole text.
 - 🪶 **Lean**: English-only espeak-ng data (0.9 MB instead of 30.2 MB), no
   unused libraries, app code shrunk by R8 (17.4 → 2.7 MB), and about 79 MB
@@ -32,8 +37,9 @@ back.
   than fp32 (macOS, six test passages), with no audible difference in a
   listening test.
 - ✅ **Tested on every build**: 20 mixed sentences, 6 long passages, a
-  symbol sentence, an e-mail with invisible padding, an overlong word and
-  Markdown lines must pass before a release is published.
+  symbol sentence, an e-mail with invisible padding, an overlong word,
+  Markdown lines and a 40,000-byte line of unclosed links (within 15 s) must
+  pass before a release is published.
 
 ## Install
 
@@ -180,7 +186,9 @@ Applied in this order, before the Chinese number/date rules:
 | `¥100`, `￥100` | `100元` | 一百元 |
 | other `¥` / `￥` | `元` | 元 |
 | `50%`, `50％` | `百分之50` | 百分之五十 |
-| `℃`, `℉` | `摄氏度`, `华氏度` | — |
+| `℃`, `°C` (`25°C`) | `度` (`25度`) | 二十五度 |
+| `℉`, `°F` (`77℉`, `77°F`) | `华氏度` (`77华氏度`) | 七十七华氏度 |
+| other `°` (`90°`) | `度` (`90度`) | 九十度 |
 | repeated spaces; spaces next to punctuation | one space; removed | (no extra pauses) |
 
 In addresses, parts of one or two letters (`io`, `cn`, `uk`) are spelled out;
@@ -227,7 +235,8 @@ into the model's `lexicon.txt`.
   entries.
 - **Speech**, from a Linux build of the same patched source and the same ONNX
   Runtime version (shared libraries, like the APK): an English-only sentence, out-of-lexicon words (ChatGPT,
-  Kubernetes), a symbol sentence, an e-mail line with 186 groups of
+  Kubernetes), a symbol sentence (`¥`, `%`, `℃`, `°C`, `℉`, `°F`, `°`, an
+  e-mail address, a URL, an emoji), an e-mail line with 186 groups of
   invisible padding, a 1,020-letter word, Markdown lines, a 40,000-byte line
   of unclosed links (must finish within 15 s),
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and

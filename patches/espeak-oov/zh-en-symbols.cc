@@ -212,8 +212,9 @@ std::string NormalizeSymbolsZhEn(const std::string &text) {
   static const std::regex kYuanNumber(R"((¥|￥)\s*([0-9]+(\.[0-9]+)?))");
   static const std::regex kYuan(R"(¥|￥)");
   static const std::regex kPercent(R"(([0-9]+(\.[0-9]+)?)\s*(%|％))");
-  static const std::regex kCelsius(R"(℃)");
-  static const std::regex kFahrenheit(R"(℉)");
+  static const std::regex kCelsius(R"(\s*(℃|°\s*C(?![A-Za-z])))");
+  static const std::regex kFahrenheit(R"(\s*(℉|°\s*F(?![A-Za-z])))");
+  static const std::regex kDegree(R"(\s*°)");
 
   std::string s = StripMarkdown(RemoveInvisibleAndEmoji(text));
 
@@ -234,8 +235,9 @@ std::string NormalizeSymbolsZhEn(const std::string &text) {
   s = std::regex_replace(s, kYuanNumber, "$2元");
   s = std::regex_replace(s, kYuan, "元");
   s = std::regex_replace(s, kPercent, "百分之$1");
-  s = std::regex_replace(s, kCelsius, "摄氏度");
+  s = std::regex_replace(s, kCelsius, "度");
   s = std::regex_replace(s, kFahrenheit, "华氏度");
+  s = std::regex_replace(s, kDegree, "度");
 
   return TidySpaces(s);
 }
