@@ -56,6 +56,11 @@ std::string RemoveInvisibleAndEmoji(const std::string &text) {
   return Utf32ToUtf8(out);
 }
 
+// Inline Markdown rules take time quadratic in the line length on some
+// inputs (e.g. many unclosed "![](" in one line: 1.3 s for 10 KB), so they
+// only run on lines up to this many bytes; longer lines keep inline markup.
+constexpr size_t kMaxInlineMarkdownBytes = 4096;
+
 // Removes the Markdown markup of one line, keeping the text it marks up.
 std::string StripMarkdownLine(const std::string &line) {
   static const std::regex kFence(R"(^\s*(```|~~~)[A-Za-z0-9_+-]*\s*$)");
@@ -90,6 +95,7 @@ std::string StripMarkdownLine(const std::string &line) {
     }
     s = row;
   }
+  if (s.size() > kMaxInlineMarkdownBytes) return s;
   s = std::regex_replace(s, kImage, "$1");
   s = std::regex_replace(s, kLink, "$1");
   s = std::regex_replace(s, kBold, "$1$2");

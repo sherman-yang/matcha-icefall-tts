@@ -15,7 +15,9 @@ Synthesizes, with matcha-icefall-zh-en:
   - one 1,020-letter word, longer than the acoustic model accepts in one
     piece (the engine splits it);
   - Markdown lines (heading, list, quote, bold, italic, strikethrough, code,
-    link, image, table, code fence) and a line with C#, C++, #tag, @user.
+    link, image, table, code fence) and a line with C#, C++, #tag, @user;
+  - one 40,000-byte line of unclosed links "[-](", which takes regex-based
+    Markdown rules time quadratic in the line length.
 
 Fails if:
   - the binary fails on any line (this includes a crash);
@@ -30,7 +32,8 @@ Fails if:
   - the e-mail line still contains invisible characters after the symbol
     rules;
   - a Markdown line, after the symbol rules, still contains markup or a link
-    target, or "C#", "C++", "#tag" or "@user" was changed.
+    target, or "C#", "C++", "#tag" or "@user" was changed;
+  - the 40,000-byte line takes more than 15 seconds.
 
 Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav,
 test-sentences.wav and test-passages.wav (each line, 0.8 s apart).
@@ -44,6 +47,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,6 +78,8 @@ MARKDOWN = [
 ]
 MARKUP = re.compile(r"[#*~`|\[\]]|\]\(|example|img|png|python")
 KEEP = "C# and C++ #tag @user"
+UNCLOSED_LINKS = "[-](" * 10000
+MAX_UNCLOSED_LINKS_SECONDS = 15.0
 MIN_EN_SECONDS = 1.0
 
 
@@ -158,6 +164,12 @@ def main() -> None:
     _, _, keep_text = say(KEEP, os.path.join(work, "keep.wav"))
     if keep_text.strip() != KEEP:
         failures.append(f"{KEEP!r} was changed to {keep_text!r}")
+    start = time.monotonic()
+    say(UNCLOSED_LINKS, os.path.join(work, "unclosed-links.wav"))
+    took = time.monotonic() - start
+    print(f"    40,000-byte line of unclosed links: {took:.1f}s")
+    if took > MAX_UNCLOSED_LINKS_SECONDS:
+        failures.append(f"40,000-byte line of unclosed links took {took:.1f}s")
 
     for name in ("sentences", "passages"):
         lines = open(os.path.join(TESTS, f"zh-en-{name}.txt"),

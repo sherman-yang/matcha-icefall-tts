@@ -157,7 +157,7 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
 | 连续空格;标点旁的空格 | 一个空格;删除 | (不增加停顿) |
 
 在邮箱和网址里,一到两个字母的部分(`io`、`cn`、`uk`)逐个字母读;三个字母的 `edu` 是特例,
-也逐个字母读(英语习惯读 E-D-U);其他三个字母以上的部分(`com`、`net`、`org` 和人名)当作单词读。没有协议头的裸域名(例如 `x.io`)不当作网址处理。`C#`、`C++`、`#tag` 和 `snake_case` 不是 Markdown,保持不变。其他符号交给
+也逐个字母读(英语习惯读 E-D-U);其他三个字母以上的部分(`com`、`net`、`org` 和人名)当作单词读。没有协议头的裸域名(例如 `x.io`)不当作网址处理。`C#`、`C++`、`#tag` 和 `snake_case` 不是 Markdown,保持不变。行内 Markdown 规则(粗体、斜体、删除线、代码、链接、图片)只处理 4096 字节以内的行:在某些特意构造的行上,它们的耗时随长度的平方增长(一行 40,000 字节要 14 秒);更长的行保留行内标记。其他符号交给
 espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英文冠词 "a"。
 
 </details>
@@ -186,7 +186,7 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
   `cmn_dict`);没有 `libpiper-phonemize-jni.so`。开启 `english_lexicon` 时,词典里有英文条目。
 - **语音**:用同一份打过补丁的源码和同一个 ONNX Runtime 版本编出 Linux 版本(和 APK 一样用动态库),读一句纯英文句、
   一句词典外单词句(ChatGPT、Kubernetes)、一句符号句、一行带 186 组隐形填充字符的邮件、
-  一个 1020 个字母的单词、几行 Markdown,以及
+  一个 1020 个字母的单词、几行 Markdown、一行 40,000 字节的未闭合链接(必须在 15 秒内完成),以及
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt)(20 句)和
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt)(6 段)。只要引擎出错或崩溃、
   有英文词被跳过、符号读错,或者文字里还留着隐形字符或 Markdown 标记,构建就失败。int8 版用 int8 模型跑这些检查。

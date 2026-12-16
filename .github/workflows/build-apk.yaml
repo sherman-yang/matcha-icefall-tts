@@ -227,6 +227,14 @@ jobs:
           export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
           export SHERPA_ONNX_ONNXRUNTIME_VERSION="$ONNXRUNTIME_VERSION"
           export QUANTIZE_INT8="$GITHUB_WORKSPACE/self/scripts/quantize-int8.py"
+          # Maven Central sometimes answers 429 (Too Many Requests). Gradle
+          # retries it 3 times from 1 s by default; retry 7 times from 2 s
+          # (up to about 2 minutes per file). Gradle reads systemProp.* only
+          # from the root project's gradle.properties.
+          printf '\n%s\n%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=7' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=2000' \
+            >> android/SherpaOnnxTtsEngine/gradle.properties
           ./build-apk-tts-engine.sh
           ls -lh apks/
 

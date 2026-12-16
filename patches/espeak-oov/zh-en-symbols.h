@@ -24,7 +24,8 @@ namespace sherpa_onnx {
 //      headings (#), quotes (>), list markers (- * +), code fences, rules
 //      and table separator lines are dropped; **bold**, *italic*, __bold__,
 //      ~~strike~~ and `code` keep their text; [text](url) and ![alt](url)
-//      keep text / alt; the | between table cells becomes a pause;
+//      keep text / alt (these inline rules only on lines up to 4,096
+//      bytes); the | between table cells becomes a pause;
 //      C#, C++, #tag and snake_case are left alone;
 //   3. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,
 //      '-' -> dash, '+' -> plus; parts of one or two letters and "edu" are

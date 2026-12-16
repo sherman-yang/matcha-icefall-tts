@@ -188,7 +188,10 @@ In addresses, parts of one or two letters (`io`, `cn`, `uk`) are spelled out;
 "E-D-U" in English); longer parts (`com`, `net`, `org`, names) are read as
 words. Bare domains
 such as `x.io` are not treated as URLs. `C#`, `C++`, `#tag` and `snake_case`
-are not Markdown and are left alone. Other symbols go to espeak-ng (`#`
+are not Markdown and are left alone. The inline Markdown rules (bold, italic,
+strikethrough, code, links, images) run only on lines up to 4,096 bytes: on
+some crafted lines their time grows with the square of the length (a
+40,000-byte line took 14 s); longer lines keep their inline markup. Other symbols go to espeak-ng (`#`
 hash, `©` copyright). A single letter is read by its name, including the
 article "a".
 
@@ -225,7 +228,8 @@ into the model's `lexicon.txt`.
 - **Speech**, from a Linux build of the same patched source and the same ONNX
   Runtime version (shared libraries, like the APK): an English-only sentence, out-of-lexicon words (ChatGPT,
   Kubernetes), a symbol sentence, an e-mail line with 186 groups of
-  invisible padding, a 1,020-letter word, Markdown lines,
+  invisible padding, a 1,020-letter word, Markdown lines, a 40,000-byte line
+  of unclosed links (must finish within 15 s),
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt) (6 passages). The
   build fails if the engine fails or crashes, any English word is skipped, a
