@@ -16,19 +16,27 @@
 namespace sherpa_onnx {
 
 // Applied in this order:
-//   1. emoji, pictographs, flags, dingbats, variation selectors and ZWJ
-//      are removed;
-//   2. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,
+//   1. emoji, pictographs, flags, dingbats, variation selectors and
+//      invisible format characters (zero-width characters, soft hyphen,
+//      direction marks, e-mail preview padding) are removed; no-break and
+//      other special spaces become a space;
+//   2. Markdown markup is removed and the text it marks up is kept:
+//      headings (#), quotes (>), list markers (- * +), code fences, rules
+//      and table separator lines are dropped; **bold**, *italic*, __bold__,
+//      ~~strike~~ and `code` keep their text; [text](url) and ![alt](url)
+//      keep text / alt; the | between table cells becomes a pause;
+//      C#, C++, #tag and snake_case are left alone;
+//   3. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,
 //      '-' -> dash, '+' -> plus; parts of one or two letters and "edu" are
 //      spelled letter by letter (a@b.com -> "A at B dot com");
-//   3. http(s):// and www. URLs: the scheme is dropped, then the same as
+//   4. http(s):// and www. URLs: the scheme is dropped, then the same as
 //      e-mail plus '/' -> slash, ':' -> colon, other punctuation not read
 //      (https://x.io/a_b -> "X dot I O slash A underscore B");
-//   4. ¥ / ￥ before a number -> the number + 元 (¥100 -> 100元);
+//   5. ¥ / ￥ before a number -> the number + 元 (¥100 -> 100元);
 //      any other ¥ / ￥ -> 元;
-//   5. a number followed by % or ％ -> 百分之 + the number (50% -> 百分之50);
-//   6. ℃ -> 摄氏度, ℉ -> 华氏度;
-//   7. runs of spaces become one space, and spaces next to Chinese or
+//   6. a number followed by % or ％ -> 百分之 + the number (50% -> 百分之50);
+//   7. ℃ -> 摄氏度, ℉ -> 华氏度;
+//   8. runs of spaces become one space, and spaces next to Chinese or
 //      sentence punctuation are removed (no extra pauses).
 // Digits are left as digits; the model's rule FSTs turn them into Chinese.
 std::string NormalizeSymbolsZhEn(const std::string &text);

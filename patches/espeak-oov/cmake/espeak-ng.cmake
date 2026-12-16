@@ -11,7 +11,7 @@
 # matching espeak-ng-data, so keep both in this exact form.
 function(download_espeak_ng)
   set(espeak_ng_GIT_REPOSITORY "https://github.com/espeak-ng/espeak-ng.git")
-  set(espeak_ng_GIT_COMMIT "5790a03d44774e3dcc7f6c4bff81ed2e663cece4")
+  set(espeak_ng_GIT_COMMIT "fe4ad0aa63a91d1ba3b90bb634e6aead00cd8aba")
 
   set(BUILD_ESPEAK_NG_TESTS OFF CACHE BOOL "" FORCE)
   set(USE_ASYNC OFF CACHE BOOL "" FORCE)

@@ -27,14 +27,88 @@ bool IsEmojiLike(char32_t c) {
          c == 0x200D || c == 0x20E3;        // ZWJ, keycap
 }
 
-std::string RemoveEmoji(const std::string &text) {
+// Zero-width and other invisible format characters, such as the padding
+// that e-mails put after their preview line, soft hyphens and direction marks.
+bool IsInvisible(char32_t c) {
+  return c == 0x00AD || c == 0x034F || c == 0x061C || c == 0x115F ||
+         c == 0x1160 || c == 0x17B4 || c == 0x17B5 ||
+         (c >= 0x180B && c <= 0x180F) || (c >= 0x200B && c <= 0x200F) ||
+         (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) ||
+         c == 0x3164 || c == 0xFEFF || c == 0xFFA0;
+}
+
+bool IsSpecialSpace(char32_t c) {
+  return c == 0x00A0 || (c >= 0x2000 && c <= 0x200A) || c == 0x202F ||
+         c == 0x205F || c == 0x3000;
+}
+
+std::string RemoveInvisibleAndEmoji(const std::string &text) {
   std::u32string in = Utf8ToUtf32(text);
   std::u32string out;
   out.reserve(in.size());
   for (char32_t c : in) {
-    if (!IsEmojiLike(c)) out.push_back(c);
+    if (IsSpecialSpace(c)) {
+      out.push_back(U' ');
+    } else if (!IsInvisible(c) && !IsEmojiLike(c)) {
+      out.push_back(c);
+    }
   }
   return Utf32ToUtf8(out);
+}
+
+// Removes the Markdown markup of one line, keeping the text it marks up.
+std::string StripMarkdownLine(const std::string &line) {
+  static const std::regex kFence(R"(^\s*(```|~~~)[A-Za-z0-9_+-]*\s*$)");
+  static const std::regex kRule(R"(^\s*([-*_])(\s*\1){2,}\s*$)");
+  static const std::regex kTableRule(
+      R"(^\s*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$)");
+  static const std::regex kLineStart(R"(^\s*((>\s*)+|#{1,6}\s+|[-*+]\s+)+)");
+  static const std::regex kImage(R"(!\[([^\]]*)\]\([^)]*\))");
+  static const std::regex kLink(R"(\[([^\]]+)\]\([^)]*\))");
+  static const std::regex kBold(R"(\*\*([^*]+)\*\*|__([^_]+)__)");
+  static const std::regex kItalic(
+      R"((^|[^A-Za-z0-9*])\*([^*\s]([^*]*[^*\s])?)\*)");
+  static const std::regex kStrike(R"(~~([^~]+)~~)");
+  static const std::regex kCode(R"(`+([^`]+)`+)");
+
+  if (std::regex_match(line, kFence) || std::regex_match(line, kRule) ||
+      std::regex_match(line, kTableRule)) {
+    return "";
+  }
+  std::string s = std::regex_replace(line, kLineStart, "");
+  size_t first = s.find_first_not_of(" \t");
+  if (first != std::string::npos && s[first] == '|') {  // table row
+    size_t last = s.find_last_not_of(" \t\r");
+    s = s.substr(first + 1, last - first - (s[last] == '|' ? 1 : 0));
+    std::string row;
+    for (char c : s) {
+      if (c == '|') {
+        row += " , ";
+      } else {
+        row.push_back(c);
+      }
+    }
+    s = row;
+  }
+  s = std::regex_replace(s, kImage, "$1");
+  s = std::regex_replace(s, kLink, "$1");
+  s = std::regex_replace(s, kBold, "$1$2");
+  s = std::regex_replace(s, kItalic, "$1$2");
+  s = std::regex_replace(s, kStrike, "$1");
+  return std::regex_replace(s, kCode, "$1");
+}
+
+std::string StripMarkdown(const std::string &text) {
+  std::string out;
+  size_t start = 0;
+  while (true) {
+    size_t end = text.find('\n', start);
+    out += StripMarkdownLine(text.substr(start, end - start));
+    if (end == std::string::npos) break;
+    out.push_back('\n');
+    start = end + 1;
+  }
+  return out;
 }
 
 // A part of an address that is read letter by letter: one or two letters
@@ -135,7 +209,7 @@ std::string NormalizeSymbolsZhEn(const std::string &text) {
   static const std::regex kCelsius(R"(℃)");
   static const std::regex kFahrenheit(R"(℉)");
 
-  std::string s = RemoveEmoji(text);
+  std::string s = StripMarkdown(RemoveInvisibleAndEmoji(text));
 
   s = ReplaceEach(s, kEmail,
                   [](const std::smatch &m) { return SpellAddress(m.str()); });

@@ -10,7 +10,9 @@
 #ifndef SHERPA_ONNX_CSRC_ESPEAK_OOV_H_
 #define SHERPA_ONNX_CSRC_ESPEAK_OOV_H_
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace sherpa_onnx {
 
@@ -23,6 +25,13 @@ bool InitEspeakForOov(const std::string &data_dir);
 // matcha-icefall-zh-en (upstream PR #2853). Returns an empty string if
 // espeak-ng is not initialized or produced nothing.
 std::u32string PhonemizeEnglishWordForMatchaZhEn(const std::string &word);
+
+// Splits a sentence's token ids into pieces of at most max_len ids, breaking
+// after the last space token (space_id) in each piece when there is one.
+// The acoustic model fails on very long inputs (e.g. 1198 ids), which
+// would abort the engine process.
+std::vector<std::vector<int64_t>> SplitLongTokenSequence(
+    const std::vector<int64_t> &ids, int64_t space_id, int32_t max_len);
 
 }  // namespace sherpa_onnx
 

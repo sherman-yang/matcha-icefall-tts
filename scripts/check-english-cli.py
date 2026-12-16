@@ -9,10 +9,16 @@ Synthesizes, with matcha-icefall-zh-en:
   - every line of tests/zh-en-sentences.txt and tests/zh-en-passages.txt;
   - an English-only sentence of words that are in the upstream English lexicon;
   - an English sentence of words that are not (ChatGPT, Kubernetes, ...);
-  - a sentence of symbols handled by the patch's Chinese symbol rules.
+  - a sentence of symbols handled by the patch's Chinese symbol rules;
+  - an e-mail preview line followed by 186 groups of invisible padding
+    characters (U+034F U+200C U+00A0 U+00AD), as in marketing e-mails;
+  - one 1,020-letter word, longer than the acoustic model accepts in one
+    piece (the engine splits it);
+  - Markdown lines (heading, list, quote, bold, italic, strikethrough, code,
+    link, image, table, code fence) and a line with C#, C++, #tag, @user.
 
 Fails if:
-  - the binary fails on any line;
+  - the binary fails on any line (this includes a crash);
   - sherpa-onnx logs "OOV word skipped" for any token that contains an ASCII
     letter (English must never be skipped);
   - the English-only sentence yields less than 1 second of audio;
@@ -20,7 +26,11 @@ Fails if:
     contain each expected reading (一百元, 百分之五十, 二十五摄氏度,
     "A at B dot com", "X dot I O slash A underscore B"), still contains the
     emoji, or contains two spaces in a row or a space next to Chinese
-    punctuation (each would add a pause).
+    punctuation (each would add a pause);
+  - the e-mail line still contains invisible characters after the symbol
+    rules;
+  - a Markdown line, after the symbol rules, still contains markup or a link
+    target, or "C#", "C++", "#tag" or "@user" was changed.
 
 Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav,
 test-sentences.wav and test-passages.wav (each line, 0.8 s apart).
@@ -49,6 +59,21 @@ SYMBOL_EXPECT = [
     "A at B dot com",
     "X dot I O slash A underscore B",
 ]
+PADDING = "\u034f\u200c\u00a0\u00ad"
+EMAIL = "You're all set! Stream FREE forever." + PADDING * 186 + "MAIN STREAM"
+LONG_WORD = "Supercalifragilisticexpialidocious" * 30
+MARKDOWN = [
+    "# 标题 Heading",
+    "- 列表项 one",
+    "> 引用的话",
+    "这是**粗体**和*斜体*，还有~~删除~~和`code`。",
+    "请看[链接文字](https://example.com/a_b)和![图片](img.png)",
+    "| 名称 | 数量 |",
+    "|---|:---:|",
+    "```python",
+]
+MARKUP = re.compile(r"[#*~`|\[\]]|\]\(|example|img|png|python")
+KEEP = "C# and C++ #tag @user"
 MIN_EN_SECONDS = 1.0
 
 
@@ -86,11 +111,13 @@ def main() -> None:
         espeak = len(re.findall(r"espeak-ng OOV:", log))
         normalized = re.findall(r"After normalizing: (.*)", log)
         final_text = normalized[-1] if normalized else ""
+        symbol_rules = re.findall(r"After symbol rules: (.*)", log)
+        symbol_text = symbol_rules[-1] if symbol_rules else ""
         print(f"{os.path.basename(path)}: {sec:.2f}s, espeak-ng {espeak}, "
               f"skipped {skipped}  <- {text[:50]}")
         if english_skipped:
             failures.append(f"English skipped {english_skipped} in: {text[:60]}")
-        return sec, final_text
+        return sec, final_text, symbol_text
 
     def concat(paths, out):
         frames, params = b"", None
@@ -104,12 +131,12 @@ def main() -> None:
             w.setparams(params)
             w.writeframes(frames)
 
-    en, _ = say(EN_ONLY, os.path.join(out_dir, "en-only.wav"))
+    en, _, _ = say(EN_ONLY, os.path.join(out_dir, "en-only.wav"))
     if en < MIN_EN_SECONDS:
         failures.append(f"English-only sentence produced {en:.2f}s of audio")
     say(EN_OOV, os.path.join(out_dir, "en-oov.wav"))
 
-    _, sym_text = say(SYMBOLS, os.path.join(out_dir, "symbols.wav"))
+    _, sym_text, _ = say(SYMBOLS, os.path.join(out_dir, "symbols.wav"))
     print(f"    symbol sentence after normalization: {sym_text}")
     for want in SYMBOL_EXPECT:
         if want not in sym_text:
@@ -118,6 +145,19 @@ def main() -> None:
         failures.append("emoji was not removed from the symbol sentence")
     if "  " in sym_text or re.search(r" [，。！？；：、]|[，。！？；：、] ", sym_text):
         failures.append(f"extra spaces (pauses) in the symbol sentence: {sym_text!r}")
+
+    _, _, email_text = say(EMAIL, os.path.join(work, "email.wav"))
+    if any(c in email_text for c in PADDING):
+        failures.append(f"invisible characters left in: {email_text[:80]!r}")
+    say(LONG_WORD, os.path.join(work, "long-word.wav"))
+    for i, line in enumerate(MARKDOWN, 1):
+        _, _, md_text = say(line, os.path.join(work, f"markdown-{i}.wav"))
+        print(f"    {line!r} -> {md_text!r}")
+        if MARKUP.search(md_text):
+            failures.append(f"Markdown left in {line!r}: {md_text!r}")
+    _, _, keep_text = say(KEEP, os.path.join(work, "keep.wav"))
+    if keep_text.strip() != KEEP:
+        failures.append(f"{KEEP!r} was changed to {keep_text!r}")
 
     for name in ("sentences", "passages"):
         lines = open(os.path.join(TESTS, f"zh-en-{name}.txt"),

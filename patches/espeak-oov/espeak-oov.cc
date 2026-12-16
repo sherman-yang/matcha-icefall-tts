@@ -170,4 +170,25 @@ std::u32string PhonemizeEnglishWordForMatchaZhEn(const std::string &word) {
   return Utf8ToUtf32(ApplyReplacements(Utf32ToUtf8(phonemes)));
 }
 
+std::vector<std::vector<int64_t>> SplitLongTokenSequence(
+    const std::vector<int64_t> &ids, int64_t space_id, int32_t max_len) {
+  std::vector<std::vector<int64_t>> pieces;
+  size_t n = ids.size();
+  size_t limit = static_cast<size_t>(max_len > 0 ? max_len : 1);
+  size_t start = 0;
+  while (n - start > limit) {
+    size_t end = start + limit;
+    for (size_t k = end; k > start + limit / 2; --k) {
+      if (ids[k - 1] == space_id) {
+        end = k;
+        break;
+      }
+    }
+    pieces.emplace_back(ids.begin() + start, ids.begin() + end);
+    start = end;
+  }
+  pieces.emplace_back(ids.begin() + start, ids.end());
+  return pieces;
+}
+
 }  // namespace sherpa_onnx

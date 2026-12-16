@@ -21,7 +21,9 @@ back.
 - 🀄 **Chinese numbers, dates and phone numbers** via the model's rule FSTs
   (`100` → 一百).
 - 🔣 **Symbols read sensibly**: `¥100` → 一百元, `50%` → 百分之五十, `25℃` →
-  二十五摄氏度, `a@b.com` → "A at B dot com"; emoji are skipped.
+  二十五摄氏度, `a@b.com` → "A at B dot com"; emoji, invisible characters
+  (e-mail preview padding) and Markdown markup (`#`, `**`, `|`, link targets)
+  are skipped.
 - ⚡ **Streaming**: speech starts after the first sentence, not the whole text.
 - 🪶 **Lean**: English-only espeak-ng data (0.9 MB instead of 30.2 MB), no
   unused libraries, app code shrunk by R8 (17.4 → 2.7 MB), and about 79 MB
@@ -29,8 +31,9 @@ back.
   int8 APK's models are 60% smaller, 36% faster and use 35% less peak memory
   than fp32 (macOS, six test passages), with no audible difference in a
   listening test.
-- ✅ **Tested on every build**: 20 mixed sentences, 6 long passages and a
-  symbol sentence must pass before a release is published.
+- ✅ **Tested on every build**: 20 mixed sentences, 6 long passages, a
+  symbol sentence, an e-mail with invisible padding, an overlong word and
+  Markdown lines must pass before a release is published.
 
 ## Install
 
@@ -64,17 +67,18 @@ GitHub Release. This repository never stores or changes upstream source.
 | Component | Version |
 |---|---|
 | sherpa-onnx | `v2.0.4` (any 2.x tag can be built) |
-| espeak-ng | upstream master `5790a03` (2026-12-10), pinned by git commit |
+| espeak-ng | upstream master `fe4ad0a` (2026-12-15), pinned by git commit |
 | ONNX Runtime | `1.31.0` (workflow input `onnxruntime_version`; sherpa-onnx v2.0.4 pins 1.28.2) |
 | KISS FFT | master `de93ec3` (2026-11-15), pinned by git commit (sherpa-onnx pins `febd4ca`) |
 | simple-sentencepiece | `v0.12`, pinned by git commit (sherpa-onnx pins v0.7) |
+| kaldi-native-fbank | `v1.24.0` (sherpa-onnx pins v1.23.3) |
+| Model | `matcha-icefall-zh-en` with the `vocos-16khz-univ.onnx` vocoder |
 
 **fp32 or int8.** Each build produces two APKs. In the int8 one both models are
 quantized to 8-bit weights; on the Mac, over the six test passages, it was
 60% smaller in model files (124 → 49 MB), 36% faster and used 35% less peak
 memory, with no audible difference in a listening test. Both have the same
 package name, so installing one replaces the other.
-| Model | `matcha-icefall-zh-en` with the `vocos-16khz-univ.onnx` vocoder |
 
 ## Build it yourself
 
@@ -132,10 +136,14 @@ APK without English.
   - adds `zh-en-symbols.{h,cc}` (the symbol rules below);
   - `offline-tts-matcha-impl.h`: applies the symbol rules before the rule
     FSTs; for an English word missing from the lexicon it tries the IPA (`||`)
-    lexicon, then espeak-ng, and only then skips it;
+    lexicon, then espeak-ng, and only then skips it; splits a sentence of
+    more than 400 phoneme ids at a word boundary (the acoustic model fails
+    above about 1,000 ids with blanks, which aborted the engine); text with
+    nothing to read gives 0.1 s of silence instead of an error;
   - `build-android-*.sh`: turns off the espeak-ng executable and tests;
   - `cmake/kissfft.cmake`, `cmake/simple-sentencepiece.cmake`: fetch the
-    newer versions in the table above by git commit.
+    newer versions in the table above by git commit;
+    `cmake/kaldi-native-fbank.cmake`: fetches v1.24.0.
 - **`apply.py kotlin TtsEngine.kt`**
   - copies `<modelDir>/espeak-ng-data` out of the APK on first launch (and
     after each update) and passes that path as `dataDir`;
@@ -160,6 +168,13 @@ Applied in this order, before the Chinese number/date rules:
 | Input | Becomes | Read as |
 |---|---|---|
 | emoji, pictographs, flags, dingbats (★ ✓) | removed | — |
+| invisible characters: zero-width (U+200B–200F, U+2060–206F, U+FEFF), soft hyphen, U+034F, direction marks, Hangul fillers | removed | — |
+| no-break and other special spaces (U+00A0, U+2000–200A, U+3000) | a space | — |
+| Markdown at the start of a line: `#` headings, `>` quotes, `-` `*` `+` list markers | removed | the text |
+| Markdown lines: ```` ``` ```` fences, `---` rules, `\|---\|---\|` table separators | removed | (0.1 s of silence if nothing else) |
+| `**b**`, `__b__`, `*i*`, `~~s~~`, `` `c` `` | `b`, `i`, `s`, `c` | the text |
+| `[text](url)`, `![alt](url)` | `text`, `alt` | the text, not the URL |
+| `\| a \| b \|` table row | `a, b` | a pause between cells |
 | `a@b.com` | `A at B dot com` | English |
 | `https://x.io/a_b`, `www.…` | `X dot I O slash A underscore B` | English |
 | `¥100`, `￥100` | `100元` | 一百元 |
@@ -172,7 +187,8 @@ In addresses, parts of one or two letters (`io`, `cn`, `uk`) are spelled out;
 `edu` is the one three-letter exception, also spelled out (it is said
 "E-D-U" in English); longer parts (`com`, `net`, `org`, names) are read as
 words. Bare domains
-such as `x.io` are not treated as URLs. Other symbols go to espeak-ng (`#`
+such as `x.io` are not treated as URLs. `C#`, `C++`, `#tag` and `snake_case`
+are not Markdown and are left alone. Other symbols go to espeak-ng (`#`
 hash, `©` copyright). A single letter is read by its name, including the
 article "a".
 
@@ -208,10 +224,13 @@ into the model's `lexicon.txt`.
   entries.
 - **Speech**, from a Linux build of the same patched source and the same ONNX
   Runtime version (shared libraries, like the APK): an English-only sentence, out-of-lexicon words (ChatGPT,
-  Kubernetes), a symbol sentence,
+  Kubernetes), a symbol sentence, an e-mail line with 186 groups of
+  invisible padding, a 1,020-letter word, Markdown lines,
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt) (6 passages). The
-  build fails if any English word is skipped or a symbol is read wrongly.
+  build fails if the engine fails or crashes, any English word is skipped, a
+  symbol is read wrongly, or invisible characters or Markdown markup are left
+  in the text.
   The int8 build runs these checks on the int8 models.
 - Builds without `espeak_oov` are checked with the same sherpa-onnx version
   from PyPI ([`scripts/check-english.py`](scripts/check-english.py)).

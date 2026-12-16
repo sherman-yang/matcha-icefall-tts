@@ -17,12 +17,14 @@
 - 🗣️ **任何英文单词都能读**,包括人名和新词(ChatGPT、Kubernetes),使用最新版 espeak-ng。
 - 🀄 **中文数字、日期和电话号码**由模型自带的规则 FST 处理(`100` → 一百)。
 - 🔣 **符号读得合理**:`¥100` → 一百元,`50%` → 百分之五十,`25℃` → 二十五摄氏度,
-  `a@b.com` → "A at B dot com";emoji 跳过不读。
+  `a@b.com` → "A at B dot com";emoji、隐形字符(邮件预览的填充字符)和 Markdown 标记
+  (`#`、`**`、`|`、链接地址)跳过不读。
 - ⚡ **流式播放**:读完第一句就开始出声,不用等整段合成完。
 - 🪶 **精简**:espeak-ng 数据只保留英文(0.9 MB,全部语言是 30.2 MB),去掉了用不到的库,
   App 代码用 R8 压缩(17.4 → 2.7 MB),峰值内存比带英文词典的版本少约 79 MB(在 macOS 上实测)。
   int8 版的模型比 fp32 小 60%、快 36%,峰值内存少 35%(macOS,6 段测试段落),试听听不出区别。
-- ✅ **每次构建都有测试**:20 句中英混合句、6 段长段落和一句符号句全部通过,才会发布 Release。
+- ✅ **每次构建都有测试**:20 句中英混合句、6 段长段落、一句符号句、一封带隐形填充字符的邮件、
+  一个超长单词和几行 Markdown 全部通过,才会发布 Release。
 
 ## 安装
 
@@ -50,15 +52,16 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | 组件 | 版本 |
 |---|---|
 | sherpa-onnx | `v2.0.4`(任何 2.x 标签都能编译) |
-| espeak-ng | 上游 master `5790a03`(2026-12-10),按 git 提交固定 |
+| espeak-ng | 上游 master `fe4ad0a`(2026-12-15),按 git 提交固定 |
 | ONNX Runtime | `1.31.0`(workflow 参数 `onnxruntime_version`;sherpa-onnx v2.0.4 固定的是 1.28.2) |
 | KISS FFT | master `de93ec3`(2026-11-15),按 git 提交固定(sherpa-onnx 固定的是 `febd4ca`) |
 | simple-sentencepiece | `v0.12`,按 git 提交固定(sherpa-onnx 固定的是 v0.7) |
+| kaldi-native-fbank | `v1.24.0`(sherpa-onnx 固定的是 v1.23.3) |
+| 模型 | `matcha-icefall-zh-en`,配 `vocos-16khz-univ.onnx` 声码器 |
 
 **fp32 还是 int8。** 每次构建出两个 APK。int8 版把两个模型的权重量化成 8 位;在 Mac 上用 6 段测试段落实测,
 模型文件小 60%(124 → 49 MB),速度快 36%,内存峰值少 35%,试听听不出区别。两个 APK 包名相同,
 装一个会覆盖另一个。
-| 模型 | `matcha-icefall-zh-en`,配 `vocos-16khz-univ.onnx` 声码器 |
 
 ## 自己编译
 
@@ -111,9 +114,12 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
     并套用 sherpa-onnx 2.0 之前为这个模型使用的替换表;
   - 加入 `zh-en-symbols.{h,cc}`(下面的符号规则);
   - `offline-tts-matcha-impl.h`:在规则 FST 之前套用符号规则;遇到词典里没有的英文词,
-    先查 IPA(`||`)词典,再交给 espeak-ng,最后才跳过;
+    先查 IPA(`||`)词典,再交给 espeak-ng,最后才跳过;超过 400 个音素 ID 的句子在词边界拆开
+    (声学模型在加空白后约 1000 个 ID 以上会出错,导致引擎进程崩溃);没有可读内容的文字
+    返回 0.1 秒静音,而不是报错;
   - `build-android-*.sh`:关闭 espeak-ng 的可执行程序和测试;
-  - `cmake/kissfft.cmake`、`cmake/simple-sentencepiece.cmake`:按 git 提交下载上表里更新的版本。
+  - `cmake/kissfft.cmake`、`cmake/simple-sentencepiece.cmake`:按 git 提交下载上表里更新的版本;
+    `cmake/kaldi-native-fbank.cmake`:下载 v1.24.0。
 - **`apply.py kotlin TtsEngine.kt`**
   - 第一次启动时(以及每次更新后)把 `<modelDir>/espeak-ng-data` 从 APK 里拷出来,
     并把这个路径作为 `dataDir` 传入;
@@ -135,6 +141,13 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
 | 输入 | 变成 | 读作 |
 |---|---|---|
 | emoji、象形符号、国旗、装饰符号(★ ✓) | 删除 | — |
+| 隐形字符:零宽字符(U+200B–200F、U+2060–206F、U+FEFF)、软连字符、U+034F、方向标记、韩文填充字符 | 删除 | — |
+| 不换行空格等特殊空格(U+00A0、U+2000–200A、U+3000) | 普通空格 | — |
+| 行首的 Markdown:`#` 标题、`>` 引用、`-` `*` `+` 列表符号 | 删除 | 只读文字 |
+| 整行 Markdown:```` ``` ```` 代码块边界、`---` 分隔线、`\|---\|---\|` 表格分隔行 | 删除 | (没有其他内容时 0.1 秒静音) |
+| `**粗**`、`__粗__`、`*斜*`、`~~删~~`、`` `码` `` | `粗`、`斜`、`删`、`码` | 只读文字 |
+| `[文字](url)`、`![说明](url)` | `文字`、`说明` | 只读文字,不读网址 |
+| `\| a \| b \|` 表格行 | `a, b` | 单元格之间停顿 |
 | `a@b.com` | `A at B dot com` | 英文 |
 | `https://x.io/a_b`、`www.…` | `X dot I O slash A underscore B` | 英文 |
 | `¥100`、`￥100` | `100元` | 一百元 |
@@ -144,7 +157,7 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
 | 连续空格;标点旁的空格 | 一个空格;删除 | (不增加停顿) |
 
 在邮箱和网址里,一到两个字母的部分(`io`、`cn`、`uk`)逐个字母读;三个字母的 `edu` 是特例,
-也逐个字母读(英语习惯读 E-D-U);其他三个字母以上的部分(`com`、`net`、`org` 和人名)当作单词读。没有协议头的裸域名(例如 `x.io`)不当作网址处理。其他符号交给
+也逐个字母读(英语习惯读 E-D-U);其他三个字母以上的部分(`com`、`net`、`org` 和人名)当作单词读。没有协议头的裸域名(例如 `x.io`)不当作网址处理。`C#`、`C++`、`#tag` 和 `snake_case` 不是 Markdown,保持不变。其他符号交给
 espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英文冠词 "a"。
 
 </details>
@@ -172,10 +185,11 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
 - **APK**:`libonnxruntime.so` 是指定的 ONNX Runtime 版本;JNI 库里有 espeak;espeak-ng 数据是只含英文的那一套(有 `en_dict`,没有
   `cmn_dict`);没有 `libpiper-phonemize-jni.so`。开启 `english_lexicon` 时,词典里有英文条目。
 - **语音**:用同一份打过补丁的源码和同一个 ONNX Runtime 版本编出 Linux 版本(和 APK 一样用动态库),读一句纯英文句、
-  一句词典外单词句(ChatGPT、Kubernetes)、一句符号句,以及
+  一句词典外单词句(ChatGPT、Kubernetes)、一句符号句、一行带 186 组隐形填充字符的邮件、
+  一个 1020 个字母的单词、几行 Markdown,以及
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt)(20 句)和
-  [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt)(6 段)。只要有英文词被跳过,
-  或者符号读错,构建就失败。int8 版用 int8 模型跑这些检查。
+  [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt)(6 段)。只要引擎出错或崩溃、
+  有英文词被跳过、符号读错,或者文字里还留着隐形字符或 Markdown 标记,构建就失败。int8 版用 int8 模型跑这些检查。
 - 没有开启 `espeak_oov` 的构建,用 PyPI 上相同版本的 sherpa-onnx 检查
   ([`scripts/check-english.py`](scripts/check-english.py))。
 

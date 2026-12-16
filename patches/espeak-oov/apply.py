@@ -206,9 +206,45 @@ def patch_native(root):
         "              }\n",
         expected_total=2,
     )
+    # Sentences longer than kMaxSentenceTokens ids make the acoustic model
+    # fail and abort the process; split them at a space token.
+    edit(
+        impl,
+        "        token_ids.insert(token_ids.end(), ids.begin(), ids.end());\n",
+        "        auto space = token_str2id_.find(\" \");\n"
+        "        int64_t space_id = space != token_str2id_.end() ? space->second : -1;\n"
+        "        for (const auto &t : ids) {\n"
+        "          for (auto &piece :\n"
+        "               SplitLongTokenSequence(t.tokens, space_id, kMaxSentenceTokens)) {\n"
+        "            token_ids.emplace_back(std::move(piece));\n"
+        "          }\n"
+        "        }\n",
+    )
+    # Text with nothing to read (only symbols or Markdown markup) gives
+    # 0.1 s of silence instead of an error.
+    edit(
+        impl,
+        "        SHERPA_ONNX_LOGE(\"No sentences after splitting\");\n        return {};\n",
+        "        SHERPA_ONNX_LOGE(\"No sentences after splitting\");\n"
+        "        return ShortSilence(meta_data.sample_rate);\n",
+    )
+    edit(
+        impl,
+        "      SHERPA_ONNX_LOGE(\"Failed to convert '%s' to token IDs\", text.c_str());\n"
+        "#endif\n      return {};\n",
+        "      SHERPA_ONNX_LOGE(\"Failed to convert '%s' to token IDs\", text.c_str());\n"
+        "#endif\n      return ShortSilence(meta_data.sample_rate);\n",
+    )
     edit(
         impl,
         "  int32_t max_lexicon_phrase_len_ = 1;\n};\n",
+        "  static GeneratedAudio ShortSilence(int32_t sample_rate) {\n"
+        "    GeneratedAudio ans;\n"
+        "    ans.sample_rate = sample_rate;\n"
+        "    ans.samples.resize(sample_rate / 10);\n"
+        "    return ans;\n"
+        "  }\n\n"
+        "  static constexpr int32_t kMaxSentenceTokens = 400;\n"
         "  int32_t max_lexicon_phrase_len_ = 1;\n  bool espeak_oov_ = false;\n};\n",
     )
 
@@ -241,12 +277,22 @@ def patch_native(root):
         "https://github.com/pkufool/simple-sentencepiece.git",
         SIMPLE_SENTENCEPIECE_COMMIT,
     )
+    knf = os.path.join(root, "cmake", "kaldi-native-fbank.cmake")
+    edit(knf, "1.23.3", KALDI_NATIVE_FBANK_VERSION, count=6)
+    edit(knf, "SHA256=" + KALDI_NATIVE_FBANK_PINNED_SHA256, "SHA256=" + KALDI_NATIVE_FBANK_SHA256)
 
 
 # KISS FFT master, 2026-11-15 (sherpa-onnx v2.0.4 pins febd4ca, 2025-05-28).
 KISS_FFT_COMMIT = "de93ec32a1bed6360d6c37a71bea4d984394bb42"
 # simple-sentencepiece v0.12 (sherpa-onnx v2.0.4 pins v0.7).
 SIMPLE_SENTENCEPIECE_COMMIT = "f5bbef86054f7cc266b96e1159258981437ea5de"
+
+
+# kaldi-native-fbank v1.24.0, 2026-12-15 (sherpa-onnx v2.0.4 pins v1.23.3):
+# caches the FFT plan, which speeds up the vocoder's inverse STFT.
+KALDI_NATIVE_FBANK_VERSION = "1.24.0"
+KALDI_NATIVE_FBANK_SHA256 = "ac3dd6f752a26833bbd64039ef2e96c3bbbc3499f34e97436523fac755aff6f9"
+KALDI_NATIVE_FBANK_PINNED_SHA256 = "1f14b426da8701b6e14acf6c72e7517f42710d7239dc2868e6610b8fc46ae4b0"
 
 
 def upgrade_dependency(cmake_file, name, git_url, commit):
