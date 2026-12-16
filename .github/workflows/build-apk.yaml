@@ -37,7 +37,7 @@ on:
       espeak_oov:
         description: "sherpa-onnx >= 2.0: patch in espeak-ng for English words missing from the lexicon (patches/espeak-oov)"
         required: true
-        default: false
+        default: true
         type: boolean
       onnxruntime_version:
         description: "ONNX Runtime version (a release of csukuangfj/onnxruntime-libs with Android and Linux builds)"
