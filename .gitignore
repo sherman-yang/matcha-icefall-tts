@@ -13,3 +13,6 @@ signing/
 
 # Downloaded APKs and listening files
 dist/
+
+# Python bytecode cache
+__pycache__/

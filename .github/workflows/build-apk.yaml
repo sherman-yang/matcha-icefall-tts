@@ -14,7 +14,7 @@ on:
       ref:
         description: "k2-fsa/sherpa-onnx tag to build"
         required: true
-        default: "v1.13.8"
+        default: "v2.0.4"
       model_dir:
         description: "TTS model directory name (as in scripts/apk/generate-tts-apk-script.py)"
         required: true
