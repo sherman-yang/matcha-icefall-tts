@@ -226,6 +226,25 @@ jobs:
           export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
           export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
           export SHERPA_ONNX_ONNXRUNTIME_VERSION="$ONNXRUNTIME_VERSION"
+          # The Android zip has jni/ and headers/ either at the top level (1.31.0)
+          # or inside onnxruntime-android-<version>/ (1.32.0). sherpa-onnx's
+          # build scripts unpack only the first layout, so unpack it here and
+          # pass them the folder.
+          ort_name="onnxruntime-android-$ONNXRUNTIME_VERSION"
+          ort_dir="$RUNNER_TEMP/$ort_name"
+          curl -fsSL --retry 5 -o "$ort_dir.zip" \
+            "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$ONNXRUNTIME_VERSION/$ort_name.zip"
+          unzip -q "$ort_dir.zip" -d "$ort_dir"
+          if [ -d "$ort_dir/$ort_name" ]; then
+            ort_dir="$ort_dir/$ort_name"
+          fi
+          for f in "jni/$ABI/libonnxruntime.so" headers/onnxruntime_c_api.h; do
+            if [ ! -f "$ort_dir/$f" ]; then
+              echo "::error::$ort_name.zip has no $f in a known layout"
+              exit 1
+            fi
+          done
+          export SHERPA_ONNX_ONNXRUNTIME_ROOT="$ort_dir"
           export QUANTIZE_INT8="$GITHUB_WORKSPACE/self/scripts/quantize-int8.py"
           # Maven Central sometimes answers 429 (Too Many Requests). Gradle
           # retries it 3 times from 1 s by default; retry 7 times from 2 s
