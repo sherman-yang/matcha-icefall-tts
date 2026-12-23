@@ -43,7 +43,7 @@ simple-sentencepiece (pinned by `patches/espeak-oov/apply.py`).
 |---|---|---|---|---|
 | sherpa-onnx | `v2.0.4` | Apache-2.0 | Xiaomi Corporation and contributors | <https://github.com/k2-fsa/sherpa-onnx> |
 | espeak-ng | commit `fe4ad0a` | GPL-3.0-or-later ([`LICENSE`](LICENSE)) | Copyright (C) 2005 to 2013 Jonathan Duddington; Copyright (C) 2013-2017 Reece H. Dunn; and contributors | <https://github.com/espeak-ng/espeak-ng> |
-| ONNX Runtime (prebuilt Android library) | `1.31.0` | MIT ([`LICENSES/onnxruntime-MIT.txt`](LICENSES/onnxruntime-MIT.txt)); its bundled third-party components are listed in [ThirdPartyNotices.txt at v1.31.0](https://github.com/microsoft/onnxruntime/blob/v1.31.0/ThirdPartyNotices.txt) | Microsoft Corporation | <https://github.com/microsoft/onnxruntime>, binary from <https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.31.0> |
+| ONNX Runtime (prebuilt Android library) | `1.32.0` | MIT ([`LICENSES/onnxruntime-MIT.txt`](LICENSES/onnxruntime-MIT.txt)); its bundled third-party components are listed in [ThirdPartyNotices.txt at v1.32.0](https://github.com/microsoft/onnxruntime/blob/v1.32.0/ThirdPartyNotices.txt) | Microsoft Corporation | <https://github.com/microsoft/onnxruntime>, binary from <https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.32.0> |
 | kaldi-native-fbank | `v1.24.0` | Apache-2.0 | see the project's LICENSE | <https://github.com/csukuangfj/kaldi-native-fbank> |
 | kaldi_native_io | `v1.23.2` | Apache-2.0 (Kaldi legal notices) | see the project's LICENSE | <https://github.com/csukuangfj/kaldi_native_io> |
 | kaldi-decoder | `v0.6.5` | Apache-2.0 | see the project's LICENSE | <https://github.com/k2-fsa/kaldi-decoder> |

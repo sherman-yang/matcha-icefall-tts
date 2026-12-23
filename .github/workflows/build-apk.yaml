@@ -42,7 +42,7 @@ on:
       onnxruntime_version:
         description: "ONNX Runtime version (a release of csukuangfj/onnxruntime-libs with Android and Linux builds)"
         required: true
-        default: "1.31.0"
+        default: "1.32.0"
       model_precision:
         description: "Model weights: fp32 (original), int8 (scripts/quantize-int8.py), or both as two parallel jobs"
         required: true
@@ -122,7 +122,7 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip jinja2 iso639-lang
           if [ "$MODEL_PRECISION" = "int8" ]; then
-            python3 -m pip install onnx==1.23.2 onnxruntime==1.32.0
+            python3 -m pip install onnx==1.24.0 onnxruntime==1.32.0
           fi
 
       - name: Build English-only espeak-ng-data (espeak-oov)
