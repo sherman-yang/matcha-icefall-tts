@@ -214,5 +214,8 @@ espeak-ng(GPL-3.0 或更高版本),因此按 GPL 分发;它们的源码是每个
 本仓库提交,以及其中写明的 sherpa-onnx 标签和 espeak-ng 提交。
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 列出了 APK 里每个组件的版本、版权和许可证,
 [`LICENSES/`](LICENSES) 里是各许可证的全文;两者都会附在每个 Release 上,App 主界面也会
-显示 GPL 声明。模型和声码器由作者在 ModelScope 上以 Apache-2.0 发布;模型卡没有说明它们
-用什么数据训练。
+显示 GPL 声明。模型和声码器由作者在 ModelScope 上以 Apache-2.0 发布。该模型微调自
+[另一个模型](https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en),其模型卡提到
+icefall 的“baker tts”例子,而那个例子的数据集仅限非商业用途;模型卡没有说明是否用了其中的
+录音。商用前请先询问模型作者(详见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#training-data-of-the-model))。

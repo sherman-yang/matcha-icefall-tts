@@ -270,4 +270,9 @@ notes, plus the sherpa-onnx tag and espeak-ng commit named there.
 APK with its version, copyright and license, and [`LICENSES/`](LICENSES) holds
 the license texts; both are attached to every release, and the app's main
 screen shows the GPL notice. The model and vocoder are published on ModelScope
-under Apache-2.0; the model card does not say which data they were trained on.
+under Apache-2.0. The model was fine-tuned from
+[one](https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en) whose card names
+icefall's "baker tts" example, and the dataset of that example is for
+non-commercial use only; the cards do not say whether its recordings were
+used. Ask the model's author before using it commercially (details in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#training-data-of-the-model)).
