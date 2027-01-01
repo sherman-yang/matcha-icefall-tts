@@ -21,13 +21,17 @@ namespace sherpa_onnx {
 //      direction marks, e-mail preview padding) are removed; no-break and
 //      other special spaces become a space;
 //   2. Markdown markup is removed and the text it marks up is kept:
-//      headings (#), quotes (>), list markers (- * +), code fences, rules
-//      and table separator lines are dropped; **bold**, *italic*, __bold__,
-//      ~~strike~~ and `code` keep their text; [text](url) and ![alt](url)
-//      keep text / alt (these inline rules only on lines up to 4,096
-//      bytes); the | between table cells becomes a pause;
-//      C#, C++, #tag, snake_case, 2**3**2, foo__bar__baz and __ inside a
-//      web address are left alone;
+//      headings (#), quotes (>), list markers (- * +), task boxes ([ ] [x]),
+//      code fences, rules and table separator lines are dropped; **bold**,
+//      *italic*, __bold__, _italic_, ~~strike~~ and `code` keep their text;
+//      [text](url) and ![alt](url) keep text / alt; common HTML tags and
+//      footnote marks ([^1]) are dropped, and <br> becomes a pause (these
+//      inline rules only on lines up to 4,096 bytes); the | between table
+//      cells becomes a pause; headings, list items and table rows end with a
+//      pause; a code block that names its language (```python) is read as
+//      代码略 if its end is in the text too, other blocks are read;
+//      C#, C++, #tag, snake_case, 2**3**2, foo__bar__baz, List<String> and
+//      __ inside a web address are left alone;
 //   3. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,
 //      '-' -> dash, '+' -> plus; parts of one or two letters and "edu" are
 //      spelled letter by letter (a@b.com -> "A at B dot com");

@@ -27,6 +27,13 @@ int main() {
   const std::string digits(40000, '1');
   const std::string breaks(40000, '\n');
 
+  // Just under the longest line that the inline Markdown rules look at
+  auto repeat = [](const std::string &s) {
+    std::string out;
+    while (out.size() + s.size() < 4090) out += s;
+    return out;
+  };
+
   const std::vector<Case> cases = {
       // Prices
       {"¥100", "100元"},
@@ -68,6 +75,62 @@ int main() {
        " X dot I O slash underscore underscore init underscore underscore dot "
        "P Y "},
       {"__https://x.io/a__", " X dot I O slash A "},
+      {"**外层 *内层* 文字**", "外层 内层 文字"},
+      {"***重点***：好", "重点：好"},
+      {"_斜体_ 文字", "斜体 文字"},
+      {"snake_case _private_ x", "snake_case private x"},
+      {"看 src/_a_/b", "看 src/_a_/b"},
+      {"https://x.io/_a_/b",
+       " X dot I O slash underscore A underscore slash B "},
+      {"[链接](https://a.com/x_(y))", "链接"},
+      {"[a](b) (c)", "a (c)"},
+      {"![图](a.png)后[b](c)", "图后b"},
+      {"- [x] 更新 README", "更新 README"},
+      {"- [ ] 写测试", "写测试"},
+      {"1. [X] done", "1. done"},
+      {"arr[1] [x] y", "arr[1] [x] y"},
+      {"脚注[^1]和[^note2]。", "脚注和。"},
+      {"[^1]: 说明", " 说明"},
+      {"正则[^0-9]+和[^abc]", "正则[^0-9]+和[^abc]"},
+      // HTML
+      {"第一行<br>第二行<br/>", "第一行, 第二行, "},
+      {"<b>重点</b> H<sub>2</sub>O", "重点 H2O"},
+      {"<li>甲</li><li>乙</li>", " 甲 乙 "},
+      {"<a href=\"x\">链接</a>", "链接"},
+      {"<https://x.io>", " X dot I O "},
+      {"List<String> Map<A> a < b and c > d",
+       "List<String> Map<A> a < b and c > d"},
+      // Pauses after headings, list items and table rows
+      {"# 标题\n正文", "标题。\n正文"},
+      {"## 完成！\n正文", "完成！\n正文"},
+      {"## 他说“好。”\n正文", "他说“好。”\n正文"},
+      {"第一章\n正文", "第一章\n正文"},
+      {"1. 甲\n2. 乙", "1. 甲。\n2. 乙"},
+      {"- 一个很长的\n  列表项\n- 乙\n\n好",
+       "一个很长的\n 列表项。\n乙。\n\n好"},
+      {"- https://x.io\n- 乙", " X dot I O。\n乙"},
+      {"| 服务 | 状态 |\n|---|---|\n| Redis | 正常 |\n完",
+       " 服务, 状态。\n\n Redis, 正常。\n完"},
+      {"- 甲\r\n- 乙\r\n", "甲。\n乙。\n"},
+      // Code blocks
+      {"运行\n```bash\nnpm i\n```\n完成", "运行。\n代码略。\n完成"},
+      {"运行：\n\n```js title=\"a\"\nx\n```", "运行：\n\n代码略。"},
+      {"```py\na\n```\n中间\n~~~C++\nb\n~~~", "代码略。\n中间。\n代码略。"},
+      {"看\n```\n目录 a\n```\n好", "看\n\n目录 a\n\n好"},
+      {"```text\n你好\n```", "\n你好\n"},
+      {"看\n```python\nx=1\n后文", "看\n\nx=1\n后文"},
+      {"x=1\n```\n正文\n```py\ny\n```\n尾", "x=1\n\n正文。\n代码略。\n尾"},
+      {"```py\na\n正文\n```js\nb\n```\n尾", "\na\n正文。\n代码略。\n尾"},
+      {"````md\n```py\na\n```\n````", "\n代码略。\n"},
+      {"```a``` 和 ~~~b", "a 和 ~~~b"},
+      // Unclosed markup on a long line must stay fast
+      {repeat("[a]("), repeat("[a](")},
+      {repeat("<b "), repeat("<b ")},
+      {repeat("_a "), repeat("_a ")},
+      {repeat("[^a"), repeat("[^a")},
+      {repeat("<a href"), repeat("<a href")},
+      {"[a](" + repeat("("), "[a](" + repeat("(")},
+      {repeat("```py\n"), std::string(repeat("```py\n").size() / 6, '\n')},
       // Long unbroken runs: left alone, without stopping the rules elsewhere
       {letters, letters},
       {digits + "%，50%", digits + "%，百分之50"},

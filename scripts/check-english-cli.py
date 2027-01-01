@@ -16,6 +16,7 @@ Synthesizes, with matcha-icefall-zh-en:
     piece (the engine splits it);
   - Markdown lines (heading, list, quote, bold, italic, strikethrough, code,
     link, image, table, code fence) and a line with C#, C++, #tag, @user;
+  - tests/markdown-answer.md, a whole Markdown text like an AI answer;
   - one 40,000-byte line of unclosed links "[-](", which takes regex-based
     Markdown rules time quadratic in the line length;
   - prices and a percentage with thousands commas, 万 and 亿;
@@ -36,10 +37,12 @@ Fails if:
     rules;
   - a Markdown line, after the symbol rules, still contains markup or a link
     target, or "C#", "C++", "#tag" or "@user" was changed;
+  - the Markdown text, after the symbol rules, is not exactly the expected
+    plain text;
   - the 40,000-byte line takes more than 15 seconds;
   - a price, after the symbol rules, is not the whole number followed by 元.
 
-Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav,
+Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav, test-markdown.wav,
 test-sentences.wav and test-passages.wav (each line, 0.8 s apart).
 
 Usage:
@@ -86,6 +89,19 @@ MARKDOWN = [
     "```python",
 ]
 MARKUP = re.compile(r"[#*~`|\[\]]|\]\(|example|img|png|python")
+MARKDOWN_ANSWER_EXPECT = """今天的部署计划。
+
+1. 安装依赖：运行 npm install。
+2. 打开官方文档，检查 API Gateway 的设置。
+
+ 服务, 状态。
+
+ Redis, 正常。
+
+备份 database。
+更新 README。
+
+代码略。"""
 KEEP = "C# and C++ #tag @user"
 UNCLOSED_LINKS = "[-](" * 10000
 MAX_UNCLOSED_LINKS_SECONDS = 15.0
@@ -136,7 +152,10 @@ def main() -> None:
         espeak = len(re.findall(r"espeak-ng OOV:", log))
         normalized = re.findall(r"After normalizing: (.*)", log)
         final_text = normalized[-1] if normalized else ""
-        symbol_rules = re.findall(r"After symbol rules: (.*)", log)
+        # The text may have several lines; the next log line starts with
+        # "file.cc:function:line".
+        symbol_rules = re.findall(
+            r"After symbol rules: (.*?)(?=\n\S+\.(?:cc|h):\w+:\d+ |\Z)", log, re.S)
         symbol_text = symbol_rules[-1] if symbol_rules else ""
         print(f"{os.path.basename(path)}: {sec:.2f}s, espeak-ng {espeak}, "
               f"skipped {short(skipped)}  <- {text[:50]}")
@@ -180,6 +199,12 @@ def main() -> None:
         print(f"    {line!r} -> {md_text!r}")
         if MARKUP.search(md_text):
             failures.append(f"Markdown left in {line!r}: {md_text!r}")
+    with open(os.path.join(TESTS, "markdown-answer.md"), encoding="utf-8") as f:
+        answer = f.read()
+    _, _, answer_text = say(answer, os.path.join(out_dir, "test-markdown.wav"))
+    print(f"    Markdown text: {answer_text!r}")
+    if answer_text.strip() != MARKDOWN_ANSWER_EXPECT:
+        failures.append(f"the Markdown text became {answer_text!r}")
     _, _, keep_text = say(KEEP, os.path.join(work, "keep.wav"))
     if keep_text.strip() != KEEP:
         failures.append(f"{KEEP!r} was changed to {keep_text!r}")
