@@ -26,7 +26,8 @@ namespace sherpa_onnx {
 //      ~~strike~~ and `code` keep their text; [text](url) and ![alt](url)
 //      keep text / alt (these inline rules only on lines up to 4,096
 //      bytes); the | between table cells becomes a pause;
-//      C#, C++, #tag and snake_case are left alone;
+//      C#, C++, #tag, snake_case, 2**3**2, foo__bar__baz and __ inside a
+//      web address are left alone;
 //   3. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,
 //      '-' -> dash, '+' -> plus; parts of one or two letters and "edu" are
 //      spelled letter by letter (a@b.com -> "A at B dot com");
@@ -43,6 +44,7 @@ namespace sherpa_onnx {
 //   8. runs of spaces become one space, and spaces next to Chinese or
 //      sentence punctuation are removed (no extra pauses).
 // Digits are left as digits; the model's rule FSTs turn them into Chinese.
+// Rules 3 and 6 skip an unbroken run of more than 256 characters.
 // If a rule fails (std::regex_error), the text is returned unchanged.
 std::string NormalizeSymbolsZhEn(const std::string &text);
 

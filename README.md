@@ -175,6 +175,7 @@ package name, so installing one replaces the other.
 | `shrink_code` | `true` | Turn on R8 code and resource shrinking for the app; keep rules protect every class the native code looks up by name, and the build fails if one is missing from the APK's code |
 | `publish` | `true` | Publish a GitHub Release; `false` leaves the APKs in the run's artifacts only, e.g. for a test build |
 
+A run that is started while another one is going waits for it to finish.
 The APKs and test audio appear in the run's artifacts. The build jobs can only
 read the repository and never see the signing key: a separate sign job signs
 the APKs once every build job has passed, and a final publish job puts them in one GitHub Release tagged
@@ -270,8 +271,10 @@ In addresses, parts of one or two letters (`io`, `cn`, `uk`) are spelled out;
 `edu` is the one three-letter exception, also spelled out (it is said
 "E-D-U" in English); longer parts (`com`, `net`, `org`, names) are read as
 words. Bare domains
-such as `x.io` are not treated as URLs. `C#`, `C++`, `#tag` and `snake_case`
-are not Markdown and are left alone. The inline Markdown rules (bold, italic,
+such as `x.io` are not treated as URLs. `C#`, `C++`, `#tag`, `snake_case`,
+`2**3**2`, `foo__bar__baz` and `__` inside a web address are not Markdown and
+are left alone. The e-mail and percent rules skip an unbroken run of more than
+256 characters, which keeps very long text fast. The inline Markdown rules (bold, italic,
 strikethrough, code, links, images) run only on lines up to 4,096 bytes: on
 some crafted lines their time grows with the square of the length (a
 40,000-byte line took 14 s); longer lines keep their inline markup. Other symbols go to espeak-ng (`#`

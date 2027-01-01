@@ -4,11 +4,15 @@
 // Test of the symbol rules in patches/espeak-oov/zh-en-symbols.cc.
 // scripts/test-symbols.sh builds and runs it.
 
+#include <chrono>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "sherpa-onnx/csrc/zh-en-symbols.h"
+
+// Far more than any case needs; rules that take quadratic time need longer.
+constexpr double kMaxSeconds = 1.0;
 
 int main() {
   struct Case {
@@ -18,6 +22,10 @@ int main() {
   const std::string blanks(3900, ' ');
   std::string wide;  // ideographic spaces, which the rules turn into blanks
   for (int i = 0; i < 1000; ++i) wide += "\u3000";
+
+  const std::string letters(40000, 'a');
+  const std::string digits(40000, '1');
+  const std::string breaks(40000, '\n');
 
   const std::vector<Case> cases = {
       // Prices
@@ -50,6 +58,21 @@ int main() {
       {"| a | b |", " a, b "},
       {"**粗体**和`code`", "粗体和code"},
       {"C# and C++ #tag", "C# and C++ #tag"},
+      {"word**bold**word", "wordboldword"},
+      {"第**3**章", "第3章"},
+      {"2**3**2", "2**3**2"},
+      {"2**3**2 and **bold**", "2**3**2 and bold"},
+      {"__粗__体和__bold__ text", "粗体和bold text"},
+      {"foo__bar__baz", "foo__bar__baz"},
+      {"https://x.io/__init__.py",
+       " X dot I O slash underscore underscore init underscore underscore dot "
+       "P Y "},
+      {"__https://x.io/a__", " X dot I O slash A "},
+      // Long unbroken runs: left alone, without stopping the rules elsewhere
+      {letters, letters},
+      {digits + "%，50%", digits + "%，百分之50"},
+      {letters + " a@b.com", letters + " A at B dot com "},
+      {breaks + "25℃", breaks + "25度"},
       // Long runs of blanks: must neither throw nor stop the other rules
       {blanks + "hello", " hello"},
       {wide + "¥5", " 5元"},
@@ -59,8 +82,14 @@ int main() {
 
   int failed = 0;
   for (const auto &c : cases) {
+    auto start = std::chrono::steady_clock::now();
     std::string got = sherpa_onnx::NormalizeSymbolsZhEn(c.in);
-    if (got != c.want) {
+    std::chrono::duration<double> took =
+        std::chrono::steady_clock::now() - start;
+    if (took.count() > kMaxSeconds) {
+      ++failed;
+      std::printf("FAILED '%.60s': took %.1f s\n", c.in.c_str(), took.count());
+    } else if (got != c.want) {
       ++failed;
       std::printf("FAILED '%.60s': got '%.80s', want '%.80s'\n", c.in.c_str(),
                   got.c_str(), c.want.c_str());

@@ -57,6 +57,87 @@ std::string RemoveInvisibleAndEmoji(const std::string &text) {
   return Utf32ToUtf8(out);
 }
 
+// Replaces each match of `re` by f(match), with `pad` on both sides.
+template <typename F>
+std::string ReplaceEach(const std::string &text, const std::regex &re,
+                        const std::string &pad, F f) {
+  std::string out;
+  auto begin = std::sregex_iterator(text.begin(), text.end(), re);
+  auto end = std::sregex_iterator();
+  size_t last = 0;
+  for (auto it = begin; it != end; ++it) {
+    out.append(text, last, it->position() - last);
+    out += pad + f(*it) + pad;
+    last = it->position() + it->length();
+  }
+  out.append(text, last, std::string::npos);
+  return out;
+}
+
+// Longest run of characters that the e-mail and percent rules look at. Their
+// time grows with the square of a run's length. An e-mail address has at most
+// 254 characters.
+constexpr size_t kMaxRunBytes = 256;
+
+// ReplaceEach(), but leaves every run of more than kMaxRunBytes characters for
+// which in_run() is true as it is. in_run() must be true for each character
+// that a match can start with.
+template <typename InRun, typename F>
+std::string ReplaceOutsideLongRuns(const std::string &text,
+                                   const std::regex &re, const std::string &pad,
+                                   InRun in_run, F f) {
+  std::string out;
+  size_t done = 0;
+  size_t i = 0;
+  while (i < text.size()) {
+    size_t start = i;
+    while (i < text.size() && in_run(text[i])) ++i;
+    if (i - start > kMaxRunBytes) {
+      out += ReplaceEach(text.substr(done, start - done), re, pad, f);
+      out.append(text, start, i - start);
+      done = i;
+    }
+    if (i == start) ++i;
+  }
+  return out + ReplaceEach(text.substr(done), re, pad, f);
+}
+
+bool IsAsciiDigit(char c) { return c >= '0' && c <= '9'; }
+
+bool IsAsciiAlnum(char c) {
+  return IsAsciiDigit(c) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+// Removes the markers of **bold** and __bold__. Keeps ** between two digits
+// (2**3**2), and __ next to a letter or digit (foo__bar__baz) or inside a web
+// address (https://x.io/__init__.py).
+std::string StripBold(const std::string &line) {
+  static const std::regex kStars(R"(\*\*([^*]+)\*\*)");
+  static const std::regex kUnderscores(R"(__([^_]+)__)");
+
+  auto before = [](const std::string &s, const std::smatch &m) {
+    return m.position() > 0 ? s[m.position() - 1] : ' ';
+  };
+  auto after = [](const std::string &s, const std::smatch &m) {
+    size_t end = m.position() + m.length();
+    return end < s.size() ? s[end] : ' ';
+  };
+
+  std::string s = ReplaceEach(line, kStars, "", [&](const std::smatch &m) {
+    bool keep = IsAsciiDigit(before(line, m)) && IsAsciiDigit(after(line, m));
+    return keep ? m.str() : m.str(1);
+  });
+  return ReplaceEach(s, kUnderscores, "", [&](const std::smatch &m) {
+    size_t start = m.position();
+    while (start > 0 && s[start - 1] != ' ' && s[start - 1] != '\t') --start;
+    std::string word = s.substr(start, m.position() - start);
+    bool keep = IsAsciiAlnum(before(s, m)) || IsAsciiAlnum(after(s, m)) ||
+                word.find("://") != std::string::npos ||
+                word.find("www.") != std::string::npos;
+    return keep ? m.str() : m.str(1);
+  });
+}
+
 // Inline Markdown rules take time quadratic in the line length on some
 // inputs (e.g. many unclosed "![](" in one line: 1.3 s for 10 KB), so they
 // only run on lines up to this many bytes; longer lines keep inline markup.
@@ -73,7 +154,6 @@ std::string StripMarkdownLine(const std::string &line) {
   static const std::regex kLineStart(R"(^\s*((>\s*)+|#{1,6}\s+|[-*+]\s+)+)");
   static const std::regex kImage(R"(!\[([^\]]*)\]\([^)]*\))");
   static const std::regex kLink(R"(\[([^\]]+)\]\([^)]*\))");
-  static const std::regex kBold(R"(\*\*([^*]+)\*\*|__([^_]+)__)");
   static const std::regex kItalic(
       R"((^|[^A-Za-z0-9*])\*([^*\s]([^*]*[^*\s])?)\*)");
   static const std::regex kStrike(R"(~~([^~]+)~~)");
@@ -101,7 +181,7 @@ std::string StripMarkdownLine(const std::string &line) {
   if (s.size() > kMaxInlineMarkdownBytes) return s;
   s = std::regex_replace(s, kImage, "$1");
   s = std::regex_replace(s, kLink, "$1");
-  s = std::regex_replace(s, kBold, "$1$2");
+  s = StripBold(s);
   s = std::regex_replace(s, kItalic, "$1$2");
   s = std::regex_replace(s, kStrike, "$1");
   return std::regex_replace(s, kCode, "$1");
@@ -187,23 +267,6 @@ std::string TidySpaces(const std::string &text) {
   return s;
 }
 
-// Replaces each match of `re` by f(match), with `pad` on both sides.
-template <typename F>
-std::string ReplaceEach(const std::string &text, const std::regex &re,
-                        const std::string &pad, F f) {
-  std::string out;
-  auto begin = std::sregex_iterator(text.begin(), text.end(), re);
-  auto end = std::sregex_iterator();
-  size_t last = 0;
-  for (auto it = begin; it != end; ++it) {
-    out.append(text, last, it->position() - last);
-    out += pad + f(*it) + pad;
-    last = it->position() + it->length();
-  }
-  out.append(text, last, std::string::npos);
-  return out;
-}
-
 // "1,299" -> "1299"
 std::string RemoveCommas(const std::string &number) {
   std::string out;
@@ -242,16 +305,23 @@ std::string ApplySymbolRules(const std::string &text) {
   static const std::regex kYuan(R"(¥|￥)");
   static const std::regex kPercent(
       R"((([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]+)?)\s*(%|％))");
-  static const std::regex kCelsius(R"(\s*(℃|°\s*C(?![A-Za-z])))");
-  static const std::regex kFahrenheit(R"(\s*(℉|°\s*F(?![A-Za-z])))");
-  static const std::regex kDegree(R"(\s*°)");
+  // " ?" and not \s*: CollapseBlanks() leaves one space at most, and \s*
+  // would scan a long run of line breaks again from each of them.
+  static const std::regex kCelsius(R"( ?(℃|° ?C(?![A-Za-z])))");
+  static const std::regex kFahrenheit(R"( ?(℉|° ?F(?![A-Za-z])))");
+  static const std::regex kDegree(R"( ?°)");
 
   std::string s =
       CollapseBlanks(StripMarkdown(RemoveInvisibleAndEmoji(text)));
 
   // The spaces around an address are tidied by TidySpaces().
-  s = ReplaceEach(s, kEmail, " ",
-                  [](const std::smatch &m) { return SpellAddress(m.str()); });
+  s = ReplaceOutsideLongRuns(
+      s, kEmail, " ",
+      [](char c) {
+        return IsAsciiAlnum(c) || c == '.' || c == '_' || c == '%' ||
+               c == '+' || c == '-' || c == '@';
+      },
+      [](const std::smatch &m) { return SpellAddress(m.str()); });
 
   s = ReplaceEach(s, kUrl, " ", [](const std::smatch &m) {
     std::string url = std::regex_replace(m.str(), kScheme, "");
@@ -268,9 +338,10 @@ std::string ApplySymbolRules(const std::string &text) {
     return RemoveCommas(m.str(2)) + m.str(6) + "元";
   });
   s = std::regex_replace(s, kYuan, "元");
-  s = ReplaceEach(s, kPercent, "", [](const std::smatch &m) {
-    return "百分之" + RemoveCommas(m.str(1));
-  });
+  s = ReplaceOutsideLongRuns(
+      s, kPercent, "",
+      [](char c) { return IsAsciiDigit(c) || c == ',' || c == '.'; },
+      [](const std::smatch &m) { return "百分之" + RemoveCommas(m.str(1)); });
   s = std::regex_replace(s, kCelsius, "度");
   s = std::regex_replace(s, kFahrenheit, "华氏度");
   s = std::regex_replace(s, kDegree, "度");

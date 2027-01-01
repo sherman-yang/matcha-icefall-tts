@@ -13,6 +13,9 @@ Rebuilt on 2027-01-01:
 - No longer at risk of crashing on a line that starts with hundreds of blanks.
 - Keeps reading Chinese if its English data is damaged, and keeps that data in
   the app's private storage.
+- Keeps `**` in `2**3**2` and `__` in `foo__bar__baz` and web addresses, instead
+  of dropping characters.
+- Handles one unbroken run of tens of thousands of characters quickly.
 - Adds license texts that were missing.
 
 Everything else in this version:

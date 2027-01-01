@@ -69,8 +69,10 @@ permissions:
   contents: read
 
 concurrency:
+  # A second run waits: cancelling the first one while it publishes could
+  # leave the release without an APK.
   group: build-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
