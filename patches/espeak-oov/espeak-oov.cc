@@ -141,8 +141,11 @@ bool InitEspeakForOov(const std::string &data_dir) {
           data_dir.c_str());
       return;
     }
+    // Without DONT_EXIT, espeak-ng ends the process if its data is missing or
+    // damaged; with it, the result is then 0.
     int32_t result =
-        espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 0, data_dir.c_str(), 0);
+        espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 0, data_dir.c_str(),
+                          espeakINITIALIZE_DONT_EXIT);
     if (result != 22050) {
       SHERPA_ONNX_LOGE(
           "espeak-oov: failed to initialize espeak-ng with data dir '%s' "

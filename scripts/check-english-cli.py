@@ -17,7 +17,10 @@ Synthesizes, with matcha-icefall-zh-en:
   - Markdown lines (heading, list, quote, bold, italic, strikethrough, code,
     link, image, table, code fence) and a line with C#, C++, #tag, @user;
   - one 40,000-byte line of unclosed links "[-](", which takes regex-based
-    Markdown rules time quadratic in the line length.
+    Markdown rules time quadratic in the line length;
+  - prices and a percentage with thousands commas, 万 and 亿;
+  - a line that starts with 3,900 blanks;
+  - an English word with an espeak-ng-data folder that has no phontab.
 
 Fails if:
   - the binary fails on any line (this includes a crash);
@@ -33,7 +36,8 @@ Fails if:
     rules;
   - a Markdown line, after the symbol rules, still contains markup or a link
     target, or "C#", "C++", "#tag" or "@user" was changed;
-  - the 40,000-byte line takes more than 15 seconds.
+  - the 40,000-byte line takes more than 15 seconds;
+  - a price, after the symbol rules, is not the whole number followed by 元.
 
 Writes to OUT_DIR: en-only.wav, en-oov.wav, symbols.wav,
 test-sentences.wav and test-passages.wav (each line, 0.8 s apart).
@@ -44,6 +48,7 @@ Usage:
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -84,6 +89,9 @@ MARKUP = re.compile(r"[#*~`|\[\]]|\]\(|example|img|png|python")
 KEEP = "C# and C++ #tag @user"
 UNCLOSED_LINKS = "[-](" * 10000
 MAX_UNCLOSED_LINKS_SECONDS = 15.0
+PRICES = "原价¥1,299，房价¥100万，市值¥3.5亿，增长1,234%"
+PRICES_EXPECT = "原价1299元，房价100万元，市值3.5亿元，增长百分之1234"
+BLANKS = " " * 3900 + "hello"
 MIN_EN_SECONDS = 1.0
 
 
@@ -102,7 +110,7 @@ def main() -> None:
     work = tempfile.mkdtemp()
     failures = []
 
-    def say(text, path):
+    def say(text, path, data_dir=data_dir, may_skip=False):
         cmd = [
             binary,
             f"--matcha-acoustic-model={d}/model-steps-3.onnx",
@@ -132,7 +140,7 @@ def main() -> None:
         symbol_text = symbol_rules[-1] if symbol_rules else ""
         print(f"{os.path.basename(path)}: {sec:.2f}s, espeak-ng {espeak}, "
               f"skipped {short(skipped)}  <- {text[:50]}")
-        if english_skipped:
+        if english_skipped and not may_skip:
             failures.append(f"English skipped {short(english_skipped)} in: {text[:60]}")
         return sec, final_text, symbol_text
 
@@ -181,6 +189,17 @@ def main() -> None:
     print(f"    40,000-byte line of unclosed links: {took:.1f}s")
     if took > MAX_UNCLOSED_LINKS_SECONDS:
         failures.append(f"40,000-byte line of unclosed links took {took:.1f}s")
+
+    _, prices_final, prices_text = say(PRICES, os.path.join(work, "prices.wav"))
+    print(f"    prices: {prices_text!r} -> {prices_final!r}")
+    if prices_text != PRICES_EXPECT:
+        failures.append(f"prices became {prices_text!r}, want {PRICES_EXPECT!r}")
+    say(BLANKS, os.path.join(work, "blanks.wav"))
+
+    damaged = os.path.join(work, "damaged-espeak-ng-data")
+    shutil.copytree(data_dir, damaged)
+    os.remove(os.path.join(damaged, "phontab"))
+    say("你好 hello", os.path.join(work, "damaged.wav"), data_dir=damaged, may_skip=True)
 
     for name in ("sentences", "passages"):
         lines = open(os.path.join(TESTS, f"zh-en-{name}.txt"),

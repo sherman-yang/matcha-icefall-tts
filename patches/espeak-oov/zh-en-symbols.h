@@ -33,14 +33,17 @@ namespace sherpa_onnx {
 //   4. http(s):// and www. URLs: the scheme is dropped, then the same as
 //      e-mail plus '/' -> slash, ':' -> colon, other punctuation not read
 //      (https://x.io/a_b -> "X dot I O slash A underscore B");
-//   5. ¥ / ￥ before a number -> the number + 元 (¥100 -> 100元);
-//      any other ¥ / ￥ -> 元;
-//   6. a number followed by % or ％ -> 百分之 + the number (50% -> 百分之50);
+//   5. ¥ / ￥ before a number -> the number + 元, after 万 or 亿 if there is
+//      one, without thousands commas (¥100 -> 100元, ¥1,299 -> 1299元,
+//      ¥3.5亿 -> 3.5亿元); any other ¥ / ￥ -> 元;
+//   6. a number followed by % or ％ -> 百分之 + the number, without thousands
+//      commas (50% -> 百分之50);
 //   7. ℃ and °C -> 度, ℉ and °F -> 华氏度 (25°C -> 25度,
 //      25°F -> 25华氏度); any other ° -> 度 (90° -> 90度);
 //   8. runs of spaces become one space, and spaces next to Chinese or
 //      sentence punctuation are removed (no extra pauses).
 // Digits are left as digits; the model's rule FSTs turn them into Chinese.
+// If a rule fails (std::regex_error), the text is returned unchanged.
 std::string NormalizeSymbolsZhEn(const std::string &text);
 
 }  // namespace sherpa_onnx

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+
+name: checks
+
+# Quick checks for every push and pull request, without an APK: the symbol
+# rules with both C++ standard libraries (Android uses libc++, whose regex
+# engine has its own limits), the patch on the default sherpa-onnx tag, and the
+# syntax of the scripts.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  symbols:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install libc++
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libc++-dev libc++abi-dev
+      - name: Symbol rules with libstdc++
+        run: time scripts/test-symbols.sh g++
+      - name: Symbol rules with libc++
+        if: always()
+        run: time scripts/test-symbols.sh clang++ -stdlib=libc++
+
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: self
+          persist-credentials: false
+      - name: Read the default sherpa-onnx tag
+        id: ref
+        run: |
+          ref=$(sed -n -E 's/^ *default: "(v[0-9.]+)"$/\1/p' self/.github/workflows/build-apk.yaml | head -n 1)
+          test -n "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: k2-fsa/sherpa-onnx
+          ref: ${{ steps.ref.outputs.ref }}
+          path: sherpa-onnx
+          persist-credentials: false
+      - name: Apply the patch
+        env:
+          MODEL_DIR: matcha-icefall-zh-en
+          MODEL_PRECISION: int8
+          SHERPA_ONNX_REF: ${{ steps.ref.outputs.ref }}
+          ONNXRUNTIME_VERSION: "0"
+          SHRINK_CODE: "true"
+        run: |
+          python3 self/patches/espeak-oov/apply.py native sherpa-onnx
+          python3 self/patches/espeak-oov/apply.py kotlin \
+            sherpa-onnx/android/SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/TtsEngine.kt
+      - name: Syntax of the scripts
+        run: |
+          python3 -m py_compile self/scripts/*.py self/patches/espeak-oov/apply.py
+          for f in self/scripts/*.sh; do bash -n "$f"; done
+          shellcheck self/scripts/*.sh

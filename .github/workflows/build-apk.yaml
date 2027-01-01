@@ -6,7 +6,9 @@ name: build-tts-engine-apk
 # Builds the sherpa-onnx Android TTS engine APK for one model and one ABI,
 # straight from an upstream k2-fsa/sherpa-onnx tag, signs it with this repo's
 # own key, and checks that English is actually spoken. The fp32 and int8 APKs
-# are built in parallel; the publish job puts both in one GitHub Release.
+# are built in parallel. Only the sign job gets the signing key, and only the
+# publish job, which puts both APKs in one GitHub Release, may write to the
+# repository.
 
 on:
   workflow_dispatch:
@@ -64,7 +66,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write  # create the GitHub Release with the APK
+  contents: read
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -89,17 +91,19 @@ jobs:
       SHRINK_CODE: ${{ inputs.shrink_code }}
     steps:
       - name: Checkout this repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: self
+          persist-credentials: false
 
       - name: Checkout k2-fsa/sherpa-onnx@${{ inputs.ref }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: k2-fsa/sherpa-onnx
           ref: ${{ inputs.ref }}
           path: sherpa-onnx
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Apply espeak-oov patch (native)
         if: inputs.espeak_oov
@@ -109,18 +113,18 @@ jobs:
           # runs `git checkout .` in sherpa-onnx after building native libs.
           cp -a sherpa-onnx sherpa-onnx-cli
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install Python dependencies
         run: |
-          python3 -m pip install --upgrade pip jinja2 iso639-lang
+          python3 -m pip install jinja2==3.1.6 iso639-lang==2.6.3
           if [ "$MODEL_PRECISION" = "int8" ]; then
             python3 -m pip install onnx==1.24.0 onnxruntime==1.32.0
           fi
@@ -134,6 +138,7 @@ jobs:
         run: |
           curl -sSL -o "$RUNNER_TEMP/lexicon-en-us.txt" \
             https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt
+          self/scripts/verify-download.sh "$RUNNER_TEMP/lexicon-en-us.txt"
           wc -l "$RUNNER_TEMP/lexicon-en-us.txt"
 
       - name: Generate build script for one model and one ABI
@@ -176,6 +181,14 @@ jobs:
           loop = "for arch in arm64-v8a armeabi-v7a x86_64 x86; do"
           assert s.count(loop) == 1, "ABI loop not found exactly once"
           s = s.replace(loop, f"for arch in {abi}; do")
+
+          # Check the model and the vocoder right after their downloads.
+          line = "tar xf $model_dir.tar.bz2\n"
+          assert s.count(line) == 1, "model tar line not found exactly once"
+          s = s.replace(line, '"$VERIFY_DOWNLOAD" "$model_dir.tar.bz2"\n' + line)
+          line = "  curl -SL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/$vocoder\n"
+          assert s.count(line) == 1, "vocoder download not found exactly once"
+          s = s.replace(line, line + '  "$VERIFY_DOWNLOAD" "$vocoder"\n')
 
           # Optionally append the English lexicon right after the model is
           # unpacked into the APK assets (cwd there is the assets directory).
@@ -225,6 +238,7 @@ jobs:
           export EN_LEXICON_FILE="$RUNNER_TEMP/lexicon-en-us.txt"
           export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
           export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
+          export VERIFY_DOWNLOAD="$GITHUB_WORKSPACE/self/scripts/verify-download.sh"
           export SHERPA_ONNX_ONNXRUNTIME_VERSION="$ONNXRUNTIME_VERSION"
           # The Android zip has jni/ and headers/ either at the top level (1.31.0)
           # or inside onnxruntime-android-<version>/ (1.32.0). sherpa-onnx's
@@ -234,6 +248,7 @@ jobs:
           ort_dir="$RUNNER_TEMP/$ort_name"
           curl -fsSL --retry 5 -o "$ort_dir.zip" \
             "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$ONNXRUNTIME_VERSION/$ort_name.zip"
+          "$VERIFY_DOWNLOAD" "$ort_dir.zip"
           unzip -q "$ort_dir.zip" -d "$ort_dir"
           if [ -d "$ort_dir/$ort_name" ]; then
             ort_dir="$ort_dir/$ort_name"
@@ -317,34 +332,6 @@ jobs:
             fi
           fi
 
-      - name: Sign APK
-        working-directory: sherpa-onnx
-        env:
-          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
-        run: |
-          bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
-          echo "build-tools: $bt"
-          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
-          mkdir -p ../out
-          for apk in apks/*.apk; do
-            name=$(basename "$apk")
-            if [ "$MODEL_PRECISION" = "int8" ]; then
-              name="${name%.apk}-int8.apk"
-            fi
-            "$ANDROID_HOME/build-tools/$bt/zipalign" -p -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
-            "$ANDROID_HOME/build-tools/$bt/apksigner" sign \
-              --ks "$RUNNER_TEMP/release.p12" \
-              --ks-key-alias "$SIGNING_KEY_ALIAS" \
-              --ks-pass env:SIGNING_KEYSTORE_PASSWORD \
-              --key-pass env:SIGNING_KEYSTORE_PASSWORD \
-              --out "../out/$name" "$RUNNER_TEMP/aligned.apk"
-            "$ANDROID_HOME/build-tools/$bt/apksigner" verify --print-certs "../out/$name"
-          done
-          rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/aligned.apk"
-          ls -lh ../out
-
       - name: Check that English is spoken (Python API, same version)
         if: inputs.model_dir == 'matcha-icefall-zh-en' && !inputs.espeak_oov
         run: |
@@ -353,8 +340,10 @@ jobs:
           python3 -m pip install "sherpa-onnx==$v"
           mkdir -p model && cd model
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2
+          ../self/scripts/verify-download.sh matcha-icefall-zh-en.tar.bz2
           tar xf matcha-icefall-zh-en.tar.bz2
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
+          ../self/scripts/verify-download.sh vocos-16khz-univ.onnx
           cd ..
           d=model/matcha-icefall-zh-en
           if [ "$MODEL_PRECISION" = "int8" ]; then
@@ -383,6 +372,7 @@ jobs:
           ort=onnxruntime-linux-x64-glibc2_17-Release-$ONNXRUNTIME_VERSION
           curl -sSL -o "$RUNNER_TEMP/ort.zip" \
             "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$ONNXRUNTIME_VERSION/$ort.zip"
+          self/scripts/verify-download.sh "$RUNNER_TEMP/ort.zip" "$ort.zip"
           unzip -q "$RUNNER_TEMP/ort.zip" -d "$RUNNER_TEMP"
           export SHERPA_ONNXRUNTIME_LIB_DIR="$RUNNER_TEMP/$ort/lib"
           export SHERPA_ONNXRUNTIME_INCLUDE_DIR="$RUNNER_TEMP/$ort/include"
@@ -402,8 +392,10 @@ jobs:
           cmake --build cli-build --target sherpa-onnx-offline-tts -j "$(nproc)"
           mkdir -p model && cd model
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2
+          ../self/scripts/verify-download.sh matcha-icefall-zh-en.tar.bz2
           tar xf matcha-icefall-zh-en.tar.bz2
           curl -sSL -O https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx
+          ../self/scripts/verify-download.sh vocos-16khz-univ.onnx
           cd ..
           d=model/matcha-icefall-zh-en
           if [ "$MODEL_PRECISION" = "int8" ]; then
@@ -415,22 +407,79 @@ jobs:
           python3 self/scripts/check-english-cli.py cli-build/bin/sherpa-onnx-offline-tts \
             "$d" model/vocos-16khz-univ.onnx "$RUNNER_TEMP/espeak-ng-data" out
 
-      - name: Name test audio by model weights
+      - name: Name the APK and the test audio by model weights
         run: |
+          shopt -s nullglob  # there is test audio only for matcha-icefall-zh-en
+          mkdir -p out
           for f in out/*.wav; do
             mv -v "$f" "${f%.wav}-$MODEL_PRECISION.wav"
           done
+          for apk in sherpa-onnx/apks/*.apk; do
+            name=$(basename "$apk")
+            if [ "$MODEL_PRECISION" = "int8" ]; then
+              name="${name%.apk}-int8.apk"
+            fi
+            cp -v "$apk" "out/$name"
+          done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: unsigned-${{ matrix.precision }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: ${{ fromJSON(inputs.model_precision == 'both' && '["fp32","int8"]' || format('["{0}"]', inputs.model_precision)) }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: unsigned-${{ matrix.precision }}
+          path: unsigned
+
+      - name: Sign APK
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+          echo "build-tools: $bt"
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          mkdir -p out
+          for apk in unsigned/*.apk; do
+            name=$(basename "$apk")
+            "$ANDROID_HOME/build-tools/$bt/zipalign" -p -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/$bt/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.p12" \
+              --ks-key-alias "$SIGNING_KEY_ALIAS" \
+              --ks-pass env:SIGNING_KEYSTORE_PASSWORD \
+              --key-pass env:SIGNING_KEYSTORE_PASSWORD \
+              --out "out/$name" "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/$bt/apksigner" verify --print-certs "out/$name"
+          done
+          rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/aligned.apk"
+          find unsigned -name '*.wav' -exec mv -v {} out/ \;
+          ls -lh out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sherpa-onnx-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}${{ matrix.precision == 'int8' && '-int8' || '' }}
           path: out/
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: sign
     if: inputs.publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the GitHub Release with the APKs
     env:
       REF: ${{ inputs.ref }}
       MODEL_DIR: ${{ inputs.model_dir }}
@@ -441,11 +490,12 @@ jobs:
       PRECISIONS: ${{ inputs.model_precision == 'both' && 'fp32 int8' || inputs.model_precision }}
     steps:
       - name: Checkout this repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: self
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: sherpa-onnx-*
           path: out
@@ -458,7 +508,16 @@ jobs:
         run: |
           cd out
           ls -l
+          shopt -s nullglob
           apks=(*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::no APK to publish"
+            exit 1
+          fi
+          title=$TAG
+          if [ "$MODEL_DIR" = "matcha-icefall-zh-en" ]; then
+            title="matcha-icefall-tts ${REF#v}: offline Android TTS for mixed Chinese and English"
+          fi
           REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
           COMMIT="$GITHUB_SHA" \
           RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
@@ -467,7 +526,7 @@ jobs:
           assets=("${apks[@]}" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md ../self/LICENSES/*)
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber -R "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest -R "$GITHUB_REPOSITORY"
             # Delete assets this run replaced or no longer produces. Files of a
             # model precision this run did not build stay (an fp32 APK has no
             # suffix; an int8 APK ends in -int8.apk; test audio ends in
@@ -489,7 +548,7 @@ jobs:
           else
             gh release create "$TAG" "${assets[@]}" \
               --target "$GITHUB_SHA" \
-              --title "$TAG" \
+              --title "$title" \
               --notes-file "$RUNNER_TEMP/notes.md" \
               --latest \
               -R "$GITHUB_REPOSITORY"

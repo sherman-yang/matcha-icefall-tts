@@ -5,14 +5,31 @@
 
 **English** | [中文](README.zh-CN.md)
 
-An Android text-to-speech engine for **mixed Chinese and English**, built from
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the
-`matcha-icefall-zh-en` model — with English working again.
+matcha-icefall-tts is an offline text-to-speech (TTS) engine for Android that
+reads **mixed Chinese and English** text with one voice. Install the APK, choose
+it in Android's settings, and apps that use the system's speech output can read
+with it. The app has no internet permission.
 
-Since sherpa-onnx v2.0.0 the official APK skips every English word: espeak-ng
-was removed (upstream PR #4055) and the model's lexicon has no English. This
-repository builds the APK from the latest upstream release and puts espeak-ng
-back.
+It is built from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the
+`matcha-icefall-zh-en` model. Since sherpa-onnx v2.0.0 the official APK of this
+model skips every English word, because espeak-ng was removed
+([upstream PR #4055](https://github.com/k2-fsa/sherpa-onnx/pull/4055)). This
+build puts espeak-ng back, so English words are spoken.
+
+![Chinese text with English words, such as "ChatGPT" and "Kubernetes", goes in, and one voice reads all of it offline](docs/social-preview.png)
+
+**Download:** [latest APK](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest) (arm64-v8a, Android 5.0 or
+later; the recommended int8 APK of v2.0.4 is 53 MB)
+
+## When to use it
+
+- You listen to Chinese articles, chats or e-books that contain English names
+  and terms.
+- You want speech without an internet connection or a cloud account.
+- You used the sherpa-onnx APK of this model and English went silent after 2.0.
+
+Look for something else if you need several voices, a language other than
+Chinese and English, iOS, or a phone with a 32-bit processor.
 
 ## Features
 
@@ -20,7 +37,7 @@ back.
   Kubernetes), with the latest espeak-ng.
 - 🀄 **Chinese numbers, dates and phone numbers** via the model's rule FSTs
   (`100` → 一百).
-- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `50%` → 百分之五十, `25℃` and
+- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `¥3.5亿` → 3.5亿元, `50%` → 百分之五十, `25℃` and
   `25°C` → 二十五度, `77℉` and `77°F` → 七十七华氏度, `a@b.com` →
   "A at B dot com"; emoji, invisible characters (e-mail preview padding) and
   Markdown markup (`#`, `**`, `|`, link targets) are skipped.
@@ -28,7 +45,7 @@ back.
   (an overlong word included) is split at a word boundary, text with nothing
   to read gives 0.1 s of silence instead of an error, and the inline Markdown
   rules only run on lines up to 4 KB, so a crafted long line can't stall the
-  engine.
+  engine. If a symbol rule or the English data fails, the rest is still read.
 - ⚡ **Streaming**: speech starts after the first sentence, not the whole text.
 - 🪶 **Lean**: English-only espeak-ng data (0.9 MB instead of 30.2 MB), no
   unused libraries, app code shrunk by R8 (17.4 → 2.7 MB), and about 79 MB
@@ -54,8 +71,62 @@ back.
    over each other.
 3. **Settings → Text-to-speech output** → choose the sherpa-onnx engine.
 
-On first launch the engine copies its espeak-ng data (7 files) to the phone's
-storage; it does so again only after an update.
+On first launch the engine copies its espeak-ng data (7 files) to the app's
+private storage; it does so again only after an update.
+
+## Questions
+
+### Why does the sherpa-onnx TTS engine skip English words?
+
+sherpa-onnx v2.0.0 removed espeak-ng, and the `matcha-icefall-zh-en` model's own
+word list has no English. Every English word is then logged as
+`OOV word skipped` and stays silent. matcha-icefall-tts adds espeak-ng back for
+exactly those words.
+
+### Does it work offline?
+
+matcha-icefall-tts works without any connection: the model, the vocoder and the
+English data are inside the APK. The app has no internet permission, so it can't
+send your text anywhere.
+
+### Should I install the int8 or the fp32 APK?
+
+Install int8, the file that ends in `-int8.apk`. For v2.0.4 it is 53 MB instead
+of 131 MB, and a listening test found no audible difference. fp32 has the
+original model files. Only one of them can be installed at a time.
+
+### Why does an app say that English is not supported?
+
+The engine tells Android that its language is Chinese, and reads the English
+words inside that text. An app that asks the system for an English voice is
+told that English is not supported. Choose Chinese in that app.
+
+### Can I use it in a commercial product?
+
+The code is GPL-3.0-or-later, so a product that contains it has to follow the
+GPL. The model is published under Apache-2.0, but its training data may include
+a dataset for non-commercial use only. Ask the model's author first; details are
+in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#training-data-of-the-model).
+
+## Limits
+
+- One voice, 16 kHz audio, Chinese and American English only.
+- Releases contain arm64-v8a APKs. The workflow can build other CPU types.
+- English pronunciation comes from espeak-ng's rules, so unusual names can
+  sound wrong.
+- Updates are APK downloads: there is no store page and no automatic update.
+- The app writes the text it reads to Android's system log, as the upstream app
+  does. Other normal apps can't read that log, but a bug report contains it.
+
+## Make it your own
+
+Fork the repository to change what is read and how:
+
+- **Symbols and units:** [`zh-en-symbols.cc`](patches/espeak-oov/zh-en-symbols.cc)
+  turns `50%` or `25℃` into words. Add your own rule there.
+- **Test sentences:** [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt)
+  is spoken in every build. Add a sentence from your field.
+- **CPU type and sherpa-onnx version:** inputs of the workflow below.
 
 ## How it works
 
@@ -72,7 +143,7 @@ GitHub Release. This repository never stores or changes upstream source.
 
 | Component | Version |
 |---|---|
-| sherpa-onnx | `v2.0.4` (any 2.x tag can be built) |
+| sherpa-onnx | `v2.0.4` (another tag may need an updated patch; the build then stops with an error) |
 | espeak-ng | upstream master `fe4ad0a` (2026-12-15), pinned by git commit |
 | ONNX Runtime | `1.32.0` (workflow input `onnxruntime_version`; sherpa-onnx v2.0.4 pins 1.28.2) |
 | KISS FFT | master `de93ec3` (2026-11-15), pinned by git commit (sherpa-onnx pins `febd4ca`) |
@@ -104,8 +175,9 @@ package name, so installing one replaces the other.
 | `shrink_code` | `true` | Turn on R8 code and resource shrinking for the app; keep rules protect every class the native code looks up by name, and the build fails if one is missing from the APK's code |
 | `publish` | `true` | Publish a GitHub Release; `false` leaves the APKs in the run's artifacts only, e.g. for a test build |
 
-The APKs and test audio appear in the run's artifacts. Once every build job
-has passed, a final publish job puts them in one GitHub Release tagged
+The APKs and test audio appear in the run's artifacts. The build jobs can only
+read the repository and never see the signing key: a separate sign job signs
+the APKs once every build job has passed, and a final publish job puts them in one GitHub Release tagged
 `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`: the int8 APK's file
 name ends in `-int8`, and the test audio ends in `-fp32` or `-int8`.
 
@@ -151,7 +223,8 @@ APK without English.
     newer versions in the table above by git commit;
     `cmake/kaldi-native-fbank.cmake`: fetches v1.24.0.
 - **`apply.py kotlin TtsEngine.kt`**
-  - copies `<modelDir>/espeak-ng-data` out of the APK on first launch (and
+  - copies `<modelDir>/espeak-ng-data` out of the APK to the app's private
+    storage on first launch (and
     after each update) and passes that path as `dataDir`;
   - removes the app's piper-phonemize library, used only when `usePhonemize`
     is on, which this model never sets (in the 2.0.2 APK it added a second
@@ -184,8 +257,10 @@ Applied in this order, before the Chinese number/date rules:
 | `a@b.com` | `A at B dot com` | English |
 | `https://x.io/a_b`, `www.…` | `X dot I O slash A underscore B` | English |
 | `¥100`, `￥100` | `100元` | 一百元 |
+| `¥1,299` (thousands commas) | `1299元` | one number |
+| `¥100万`, `¥3.5亿` | `100万元`, `3.5亿元` | 元 after 万 or 亿 |
 | other `¥` / `￥` | `元` | 元 |
-| `50%`, `50％` | `百分之50` | 百分之五十 |
+| `50%`, `50％`, `1,234%` | `百分之50`, `百分之1234` | 百分之五十 |
 | `℃`, `°C` (`25°C`) | `度` (`25度`) | 二十五度 |
 | `℉`, `°F` (`77℉`, `77°F`) | `华氏度` (`77华氏度`) | 七十七华氏度 |
 | other `°` (`90°`) | `度` (`90度`) | 九十度 |
@@ -238,13 +313,21 @@ into the model's `lexicon.txt`.
   Kubernetes), a symbol sentence (`¥`, `%`, `℃`, `°C`, `℉`, `°F`, `°`, an
   e-mail address, a URL, an emoji), an e-mail line with 186 groups of
   invisible padding, a 1,020-letter word, Markdown lines, a 40,000-byte line
-  of unclosed links (must finish within 15 s),
+  of unclosed links (must finish within 15 s), prices with thousands commas
+  and 万/亿, 3,900 blanks before a word, a run with damaged espeak-ng data,
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt) (20 sentences) and
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt) (6 passages). The
   build fails if the engine fails or crashes, any English word is skipped, a
   symbol is read wrongly, or invisible characters or Markdown markup are left
   in the text.
   The int8 build runs these checks on the int8 models.
+- **Downloads**: the model, the vocoder and ONNX Runtime must match the SHA-256
+  in [`scripts/checksums.txt`](scripts/checksums.txt); other models and versions
+  than the defaults give a warning instead.
+- **Every push** ([`checks.yaml`](.github/workflows/checks.yaml)): the symbol
+  rules ([`tests/symbols_test.cc`](tests/symbols_test.cc)) with both C++
+  standard libraries, the patch on the default sherpa-onnx tag, and the syntax
+  of the scripts.
 - Builds without `espeak_oov` are checked with the same sherpa-onnx version
   from PyPI ([`scripts/check-english.py`](scripts/check-english.py)).
 
@@ -257,6 +340,14 @@ notes; a run that builds only fp32 or only int8 leaves the other's files in
 place.
 
 </details>
+
+## Report a problem, contribute
+
+Something is read wrongly? [Open an issue](https://github.com/sherman-yang/matcha-icefall-tts/issues/new/choose) with the exact
+text and what you heard; Chinese or English is fine. [CONTRIBUTING.md](CONTRIBUTING.md)
+shows the first change step by step, and [SECURITY.md](SECURITY.md) how to
+report a security problem. If the engine reads your text well, a star helps
+others with the same problem find it.
 
 ## License
 

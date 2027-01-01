@@ -5,23 +5,37 @@
 
 [English](README.md) | **中文**
 
-一个能**中英文混读**的 Android 文字转语音(TTS)引擎,基于
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 和 `matcha-icefall-zh-en` 模型编译,
-并且重新让英文能读出来。
+matcha-icefall-tts 是一个安卓离线语音合成(TTS)引擎,用同一个声音朗读**中英文混合**的文本。
+安装 APK,在系统设置里选中它,使用系统语音输出的应用就能用它朗读。这个应用没有联网权限。
 
-从 sherpa-onnx v2.0.0 开始,官方 APK 会跳过所有英文词:espeak-ng 被删除了(上游 PR #4055),
-而模型的词典里没有英文。本仓库用上游最新版本编译 APK,并把 espeak-ng 加回来。
+它基于 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 和 `matcha-icefall-zh-en` 模型构建。
+从 sherpa-onnx v2.0.0 起,该模型的官方 APK 会跳过所有英文单词,因为 espeak-ng 被移除了
+([上游 PR #4055](https://github.com/k2-fsa/sherpa-onnx/pull/4055))。这个版本把 espeak-ng 加了回来,
+所以英文单词会被读出来。
+
+![输入夹着 ChatGPT、Kubernetes 等英文单词的中文,同一个声音离线读出全部内容](docs/social-preview.png)
+
+**下载:** [最新 APK](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)(arm64-v8a,Android 5.0 或更高版本;v2.0.4 推荐的
+int8 版为 53 MB)
+
+## 什么时候适合用
+
+- 你要听的中文文章、聊天或电子书里夹着英文名字和术语。
+- 你想在没有网络、没有云端账号的情况下朗读。
+- 你用过这个模型的 sherpa-onnx APK,升级到 2.0 之后英文不出声了。
+
+如果你需要多个声音、中英文以外的语言、iOS,或者手机是 32 位处理器,请选别的方案。
 
 ## 功能
 
 - 🗣️ **任何英文单词都能读**,包括人名和新词(ChatGPT、Kubernetes),使用最新版 espeak-ng。
 - 🀄 **中文数字、日期和电话号码**由模型自带的规则 FST 处理(`100` → 一百)。
-- 🔣 **符号读得合理**:`¥100` → 一百元,`50%` → 百分之五十,`25℃` 和 `25°C` → 二十五度,
+- 🔣 **符号读得合理**:`¥100` → 一百元,`¥3.5亿` → 3.5亿元,`50%` → 百分之五十,`25℃` 和 `25°C` → 二十五度,
   `77℉` 和 `77°F` → 七十七华氏度,`a@b.com` → "A at B dot com";emoji、隐形字符(邮件预览的填充字符)
   和 Markdown 标记(`#`、`**`、`|`、链接地址)跳过不读。
 - 🛡️ **不会被怪文字弄崩溃**:超过 400 个音素 ID 的句子(包括超长单词)在词边界拆开,
   没有可读内容的文字返回 0.1 秒静音而不是报错;行内 Markdown 规则只处理 4 KB 以内的行,
-  特意构造的超长行不会卡住引擎。
+  特意构造的超长行不会卡住引擎。符号规则或英文数据出错时,其余内容照样会读。
 - ⚡ **流式播放**:读完第一句就开始出声,不用等整段合成完。
 - 🪶 **精简**:espeak-ng 数据只保留英文(0.9 MB,全部语言是 30.2 MB),去掉了用不到的库,
   App 代码用 R8 压缩(17.4 → 2.7 MB),峰值内存比带英文词典的版本少约 79 MB(在 macOS 上实测)。
@@ -38,7 +52,55 @@
    可以互相直接覆盖安装。
 3. **设置 → 文字转语音输出** → 选择 sherpa-onnx 引擎。
 
-第一次启动时,引擎会把 espeak-ng 数据(7 个文件)拷到手机存储;只有更新之后才会再拷一次。
+第一次启动时,引擎会把 espeak-ng 数据(7 个文件)拷到应用的私有存储;只有更新之后才会再拷一次。
+
+## 常见问题
+
+### 为什么 sherpa-onnx 的 TTS 引擎会跳过英文单词?
+
+sherpa-onnx v2.0.0 移除了 espeak-ng,而 `matcha-icefall-zh-en` 模型自带的词表里没有英文。于是每个
+英文单词都会被记为 `OOV word skipped`,不发声。matcha-icefall-tts 专门为这些词把 espeak-ng
+加了回来。
+
+### 可以离线使用吗?
+
+matcha-icefall-tts 完全不需要网络:模型、声码器和英文数据都在 APK 里。应用没有联网权限,无法把你的文本
+发送到任何地方。
+
+### 应该装 int8 还是 fp32 的 APK?
+
+装 int8,也就是文件名以 `-int8.apk` 结尾的那个。v2.0.4 的 int8 版是 53 MB,fp32 版是 131 MB,试听
+没有听出差别。fp32 使用原始模型文件。两者只能装一个。
+
+### 为什么有的应用提示不支持英文?
+
+引擎向安卓声明的语言是中文,并朗读其中夹带的英文单词。如果某个应用向系统请求英文语音,得到的回答是
+不支持。请在那个应用里选择中文。
+
+### 可以用在商业产品里吗?
+
+代码采用 GPL-3.0 或更高版本,包含它的产品必须遵守 GPL。模型以 Apache-2.0 发布,但训练数据可能包含
+仅限非商业用途的数据集。请先询问模型作者;详见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#training-data-of-the-model)。
+
+## 限制
+
+- 只有一个声音,音频为 16 kHz,只支持中文和美式英语。
+- Release 里是 arm64-v8a 的 APK。其他 CPU 类型可以用工作流自己构建。
+- 英文发音来自 espeak-ng 的规则,少见的名字可能读得不准。
+- 更新需要下载 APK:没有应用商店页面,也不会自动更新。
+- 应用会把朗读的文本写进安卓系统日志,上游应用也是这样。其他普通应用读不到这份日志,但错误报告里会
+  包含它。
+
+## 改成你自己的版本
+
+fork 这个仓库,就能改变读什么、怎么读:
+
+- **符号和单位:** [`zh-en-symbols.cc`](patches/espeak-oov/zh-en-symbols.cc) 把 `50%`、`25℃` 变成
+  文字,可以在那里加自己的规则。
+- **测试句子:** 每次构建都会朗读 [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt),可以加上
+  你所在领域的句子。
+- **CPU 类型和 sherpa-onnx 版本:** 下面工作流的输入参数。
 
 ## 工作原理
 
@@ -54,7 +116,7 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 
 | 组件 | 版本 |
 |---|---|
-| sherpa-onnx | `v2.0.4`(任何 2.x 标签都能编译) |
+| sherpa-onnx | `v2.0.4`(其他标签可能需要更新补丁,否则构建会报错停止) |
 | espeak-ng | 上游 master `fe4ad0a`(2026-12-15),按 git 提交固定 |
 | ONNX Runtime | `1.32.0`(workflow 参数 `onnxruntime_version`;sherpa-onnx v2.0.4 固定的是 1.28.2) |
 | KISS FFT | master `de93ec3`(2026-11-15),按 git 提交固定(sherpa-onnx 固定的是 `febd4ca`) |
@@ -83,7 +145,8 @@ workflow 按发布标签检出上游 sherpa-onnx,把 [`patches/espeak-oov`](patc
 | `shrink_code` | `true` | 为 App 打开 R8 代码和资源压缩;保留规则保护 C++ 引擎按名字查找的每个类,APK 代码里缺了任何一个,构建就失败 |
 | `publish` | `true` | 发布 GitHub Release;`false` 时 APK 只留在运行页面的 artifacts 里,例如用于测试编译 |
 
-APK 和测试音频会出现在运行页面的 artifacts 里。所有构建任务都通过后,最后的发布任务把它们放进同一个
+APK 和测试音频会出现在运行页面的 artifacts 里。构建任务只能读取仓库,也接触不到签名密钥:所有构建任务都
+通过后,由单独的签名任务给 APK 签名,最后的发布任务把它们放进同一个
 GitHub Release,tag 为 `apk-<ref>-<abi>-<model_dir>[-en-lexicon][-espeak-oov]`:int8 版 APK 的文件名
 以 `-int8` 结尾,测试音频以 `-fp32` 或 `-int8` 结尾。
 
@@ -124,7 +187,7 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
   - `cmake/kissfft.cmake`、`cmake/simple-sentencepiece.cmake`:按 git 提交下载上表里更新的版本;
     `cmake/kaldi-native-fbank.cmake`:下载 v1.24.0。
 - **`apply.py kotlin TtsEngine.kt`**
-  - 第一次启动时(以及每次更新后)把 `<modelDir>/espeak-ng-data` 从 APK 里拷出来,
+  - 第一次启动时(以及每次更新后)把 `<modelDir>/espeak-ng-data` 从 APK 里拷到应用的私有存储,
     并把这个路径作为 `dataDir` 传入;
   - 去掉 App 里的 piper-phonemize 库。它只在 `usePhonemize` 打开时使用,而这个模型
     从不打开(在 2.0.2 的 APK 里,它多带了一份 espeak-ng-data 和四个 `.so` 文件);
@@ -154,8 +217,10 @@ APK 用本仓库自己的密钥签名,密钥存放在 Actions Secrets 中:
 | `a@b.com` | `A at B dot com` | 英文 |
 | `https://x.io/a_b`、`www.…` | `X dot I O slash A underscore B` | 英文 |
 | `¥100`、`￥100` | `100元` | 一百元 |
+| `¥1,299`(千位逗号) | `1299元` | 一个完整的数 |
+| `¥100万`、`¥3.5亿` | `100万元`、`3.5亿元` | 元放在万、亿后面 |
 | 其他 `¥` / `￥` | `元` | 元 |
-| `50%`、`50％` | `百分之50` | 百分之五十 |
+| `50%`、`50％`、`1,234%` | `百分之50`、`百分之1234` | 百分之五十 |
 | `℃`、`°C`(`25°C`) | `度`(`25度`) | 二十五度 |
 | `℉`、`°F`(`77℉`、`77°F`) | `华氏度`(`77华氏度`) | 七十七华氏度 |
 | 其他 `°`(`90°`) | `度`(`90度`) | 九十度 |
@@ -192,10 +257,15 @@ espeak-ng(`#` 读 hash,`©` 读 copyright)。单个字母读字母名,包括英�
 - **语音**:用同一份打过补丁的源码和同一个 ONNX Runtime 版本编出 Linux 版本(和 APK 一样用动态库),读一句纯英文句、
   一句词典外单词句(ChatGPT、Kubernetes)、一句符号句(`¥`、`%`、`℃`、`°C`、`℉`、`°F`、`°`、
   邮箱、网址、emoji)、一行带 186 组隐形填充字符的邮件、
-  一个 1020 个字母的单词、几行 Markdown、一行 40,000 字节的未闭合链接(必须在 15 秒内完成),以及
+  一个 1020 个字母的单词、几行 Markdown、一行 40,000 字节的未闭合链接(必须在 15 秒内完成)、
+  带千位逗号和万/亿的价格、单词前的 3,900 个空白、一次使用损坏的 espeak-ng 数据的运行,以及
   [`tests/zh-en-sentences.txt`](tests/zh-en-sentences.txt)(20 句)和
   [`tests/zh-en-passages.txt`](tests/zh-en-passages.txt)(6 段)。只要引擎出错或崩溃、
   有英文词被跳过、符号读错,或者文字里还留着隐形字符或 Markdown 标记,构建就失败。int8 版用 int8 模型跑这些检查。
+- **下载**:模型、声码器和 ONNX Runtime 必须与 [`scripts/checksums.txt`](scripts/checksums.txt) 里的
+  SHA-256 一致;默认值以外的模型和版本只给出警告。
+- **每次推送**([`checks.yaml`](.github/workflows/checks.yaml)):用两种 C++ 标准库测试符号规则
+  ([`tests/symbols_test.cc`](tests/symbols_test.cc)),在默认的 sherpa-onnx 标签上打补丁,并检查脚本语法。
 - 没有开启 `espeak_oov` 的构建,用 PyPI 上相同版本的 sherpa-onnx 检查
   ([`scripts/check-english.py`](scripts/check-english.py))。
 
@@ -205,6 +275,12 @@ Release 说明由 [`scripts/release-notes.sh`](scripts/release-notes.sh) 生成,
 的文件和说明;只编 fp32 或只编 int8 的运行,不会动另一种的文件。
 
 </details>
+
+## 反馈问题、参与贡献
+
+有内容读错了?请[提交 issue](https://github.com/sherman-yang/matcha-icefall-tts/issues/new/choose),写上原文和你听到的读法,中文英文都可以。
+[CONTRIBUTING.md](CONTRIBUTING.md) 一步步说明怎么做第一个改动,[SECURITY.md](SECURITY.md) 说明怎么报告
+安全问题。如果它把你的文本读得不错,点个 star 能帮有同样需要的人找到它。
 
 ## 许可证
 

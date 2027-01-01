@@ -76,6 +76,15 @@ elif [ "$espeak_refs" -gt 0 ]; then
   espeak_line="- espeak-ng: the version pinned by sherpa-onnx \`$REF\` (\`cmake/espeak-ng-for-piper.cmake\` in that tag)"
 fi
 
+if [ "$MODEL_DIR" = "matcha-icefall-zh-en" ]; then
+  cat <<EOF
+matcha-icefall-tts is an offline text-to-speech engine for Android that reads
+mixed Chinese and English text. Most people should install the APK whose name
+ends in \`-int8\`.
+
+EOF
+fi
+
 cat <<EOF
 sherpa-onnx Android TTS engine APKs for \`$MODEL_DIR\`, built by $RUN_URL
 

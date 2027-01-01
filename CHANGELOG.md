@@ -1,0 +1,25 @@
+# Changelog
+
+What changed for people who use the APK. Versions are those of sherpa-onnx.
+
+## 2.0.4
+
+Released on 2026-12-10, last rebuilt on 2027-01-01.
+
+Rebuilt on 2027-01-01:
+
+- Reads prices and percentages with thousands commas as one number, and puts 元
+  after 万 and 亿: `¥1,299` is 1299元, `¥3.5亿` is 3.5亿元.
+- No longer at risk of crashing on a line that starts with hundreds of blanks.
+- Keeps reading Chinese if its English data is damaged, and keeps that data in
+  the app's private storage.
+- Adds license texts that were missing.
+
+Everything else in this version:
+
+- Reads any English word with espeak-ng.
+- Reads ¥, %, ℃, ℉, e-mail addresses and web addresses as words; skips emoji,
+  invisible characters and Markdown markup.
+- Splits very long sentences instead of failing.
+- Comes as an int8 APK (53 MB, recommended) and an fp32 APK (131 MB).
+- Uses ONNX Runtime 1.32.0.

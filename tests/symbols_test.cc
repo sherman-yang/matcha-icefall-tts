@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 sherman-yang (matcha-icefall-tts)
+//
+// Test of the symbol rules in patches/espeak-oov/zh-en-symbols.cc.
+// scripts/test-symbols.sh builds and runs it.
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "sherpa-onnx/csrc/zh-en-symbols.h"
+
+int main() {
+  struct Case {
+    std::string in;
+    std::string want;
+  };
+  const std::string blanks(3900, ' ');
+  std::string wide;  // ideographic spaces, which the rules turn into blanks
+  for (int i = 0; i < 1000; ++i) wide += "\u3000";
+
+  const std::vector<Case> cases = {
+      // Prices
+      {"¥100", "100元"},
+      {"￥ 99.5", "99.5元"},
+      {"价格¥1,299，包邮", "价格1299元，包邮"},
+      {"¥12,345.60", "12345.60元"},
+      {"¥1,234,567", "1234567元"},
+      {"¥100万", "100万元"},
+      {"¥3.5亿", "3.5亿元"},
+      {"¥2 万亿", "2万亿元"},
+      {"¥3万元", "3万元"},
+      {"¥100元", "100元"},
+      {"¥100 and more", "100元 and more"},
+      {"人民币¥", "人民币元"},
+      // Percentages
+      {"50%", "百分之50"},
+      {"1,234%", "百分之1234"},
+      {"涨了 12.5 ％。", "涨了 百分之12.5。"},
+      {"1,234 items", "1,234 items"},
+      // Temperatures and degrees
+      {"25℃和77°F，转90°", "25度和77华氏度，转90度"},
+      // Addresses
+      {"邮箱 a@b.com，谢谢", "邮箱 A at B dot com，谢谢"},
+      {"https://x.io/a_b", " X dot I O slash A underscore B "},
+      // Markdown
+      {"|---|:---:|", ""},
+      {"| --- | --- |  ", ""},
+      {"---|---", ""},
+      {"| a | b |", " a, b "},
+      {"**粗体**和`code`", "粗体和code"},
+      {"C# and C++ #tag", "C# and C++ #tag"},
+      // Long runs of blanks: must neither throw nor stop the other rules
+      {blanks + "hello", " hello"},
+      {wide + "¥5", " 5元"},
+      {blanks, " "},
+      {"|" + blanks + "x", " x"},
+  };
+
+  int failed = 0;
+  for (const auto &c : cases) {
+    std::string got = sherpa_onnx::NormalizeSymbolsZhEn(c.in);
+    if (got != c.want) {
+      ++failed;
+      std::printf("FAILED '%.60s': got '%.80s', want '%.80s'\n", c.in.c_str(),
+                  got.c_str(), c.want.c_str());
+    }
+  }
+  std::printf("%d of %d symbol rule cases passed\n",
+              static_cast<int>(cases.size()) - failed,
+              static_cast<int>(cases.size()));
+  return failed == 0 ? 0 : 1;
+}

@@ -12,6 +12,7 @@
 #include <regex>  // NOLINT
 #include <string>
 
+#include "sherpa-onnx/csrc/macros.h"
 #include "sherpa-onnx/csrc/text-utils.h"
 
 namespace sherpa_onnx {
@@ -65,8 +66,10 @@ constexpr size_t kMaxInlineMarkdownBytes = 4096;
 std::string StripMarkdownLine(const std::string &line) {
   static const std::regex kFence(R"(^\s*(```|~~~)[A-Za-z0-9_+-]*\s*$)");
   static const std::regex kRule(R"(^\s*([-*_])(\s*\1){2,}\s*$)");
+  // No two \s* next to each other: on a long run of blanks they take time
+  // quadratic in its length, and libc++ (Android) then throws.
   static const std::regex kTableRule(
-      R"(^\s*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$)");
+      R"(^\s*(\|\s*)?(:?-+:?\s*\|\s*)+(:?-+:?\s*)?$)");
   static const std::regex kLineStart(R"(^\s*((>\s*)+|#{1,6}\s+|[-*+]\s+)+)");
   static const std::regex kImage(R"(!\[([^\]]*)\]\([^)]*\))");
   static const std::regex kLink(R"(\[([^\]]+)\]\([^)]*\))");
@@ -184,24 +187,47 @@ std::string TidySpaces(const std::string &text) {
   return s;
 }
 
+// Replaces each match of `re` by f(match), with `pad` on both sides.
 template <typename F>
-std::string ReplaceEach(const std::string &text, const std::regex &re, F f) {
+std::string ReplaceEach(const std::string &text, const std::regex &re,
+                        const std::string &pad, F f) {
   std::string out;
   auto begin = std::sregex_iterator(text.begin(), text.end(), re);
   auto end = std::sregex_iterator();
   size_t last = 0;
   for (auto it = begin; it != end; ++it) {
     out.append(text, last, it->position() - last);
-    out += " " + f(*it) + " ";  // spaces tidied by TidySpaces()
+    out += pad + f(*it) + pad;
     last = it->position() + it->length();
   }
   out.append(text, last, std::string::npos);
   return out;
 }
 
-}  // namespace
+// "1,299" -> "1299"
+std::string RemoveCommas(const std::string &number) {
+  std::string out;
+  for (char c : number) {
+    if (c != ',') out.push_back(c);
+  }
+  return out;
+}
 
-std::string NormalizeSymbolsZhEn(const std::string &text) {
+// One space for each run of spaces and tabs, so that the \s* of the rules
+// below never scan a long run again from each of its characters.
+std::string CollapseBlanks(const std::string &text) {
+  std::string out;
+  for (char c : text) {
+    if (c != ' ' && c != '\t') {
+      out.push_back(c);
+    } else if (out.empty() || out.back() != ' ') {
+      out.push_back(' ');
+    }
+  }
+  return out;
+}
+
+std::string ApplySymbolRules(const std::string &text) {
   // The patterns below only use ASCII character classes; multi-byte symbols
   // appear as literal alternatives, so matching byte-wise on UTF-8 is safe.
   static const std::regex kEmail(
@@ -209,19 +235,25 @@ std::string NormalizeSymbolsZhEn(const std::string &text) {
   static const std::regex kUrl(
       R"(((https?://)|(www\.))[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+)");
   static const std::regex kScheme(R"(^https?://)");
-  static const std::regex kYuanNumber(R"((¥|￥)\s*([0-9]+(\.[0-9]+)?))");
+  // Group 2: the number, with or without thousands commas. Group 6: 万, 亿.
+  static const std::regex kYuanNumber(
+      R"((¥|￥)\s*(([0-9]{1,3}(,[0-9]{3})+(?![0-9])|[0-9]+)(\.[0-9]+)?))"
+      R"((?:\s*(万亿|万|亿))?(?:元)?)");
   static const std::regex kYuan(R"(¥|￥)");
-  static const std::regex kPercent(R"(([0-9]+(\.[0-9]+)?)\s*(%|％))");
+  static const std::regex kPercent(
+      R"((([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]+)?)\s*(%|％))");
   static const std::regex kCelsius(R"(\s*(℃|°\s*C(?![A-Za-z])))");
   static const std::regex kFahrenheit(R"(\s*(℉|°\s*F(?![A-Za-z])))");
   static const std::regex kDegree(R"(\s*°)");
 
-  std::string s = StripMarkdown(RemoveInvisibleAndEmoji(text));
+  std::string s =
+      CollapseBlanks(StripMarkdown(RemoveInvisibleAndEmoji(text)));
 
-  s = ReplaceEach(s, kEmail,
+  // The spaces around an address are tidied by TidySpaces().
+  s = ReplaceEach(s, kEmail, " ",
                   [](const std::smatch &m) { return SpellAddress(m.str()); });
 
-  s = ReplaceEach(s, kUrl, [](const std::smatch &m) {
+  s = ReplaceEach(s, kUrl, " ", [](const std::smatch &m) {
     std::string url = std::regex_replace(m.str(), kScheme, "");
     std::string trailing;  // sentence punctuation right after the URL
     while (!url.empty() &&
@@ -232,14 +264,32 @@ std::string NormalizeSymbolsZhEn(const std::string &text) {
     return SpellAddress(url) + trailing;
   });
 
-  s = std::regex_replace(s, kYuanNumber, "$2元");
+  s = ReplaceEach(s, kYuanNumber, "", [](const std::smatch &m) {
+    return RemoveCommas(m.str(2)) + m.str(6) + "元";
+  });
   s = std::regex_replace(s, kYuan, "元");
-  s = std::regex_replace(s, kPercent, "百分之$1");
+  s = ReplaceEach(s, kPercent, "", [](const std::smatch &m) {
+    return "百分之" + RemoveCommas(m.str(1));
+  });
   s = std::regex_replace(s, kCelsius, "度");
   s = std::regex_replace(s, kFahrenheit, "华氏度");
   s = std::regex_replace(s, kDegree, "度");
 
   return TidySpaces(s);
+}
+
+}  // namespace
+
+std::string NormalizeSymbolsZhEn(const std::string &text) {
+  // libc++ throws when a match takes too many steps, and an exception would
+  // end the engine's process.
+  try {
+    return ApplySymbolRules(text);
+  } catch (const std::regex_error &e) {
+    SHERPA_ONNX_LOGE("zh-en-symbols: %s; reading the text without symbol rules",
+                     e.what());
+    return text;
+  }
 }
 
 }  // namespace sherpa_onnx

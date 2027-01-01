@@ -1,0 +1,7 @@
+# SHA-256 of the files the workflow downloads for its default inputs, read by
+# scripts/verify-download.sh. Add a line when a default version changes.
+e251f0ef368717ddf1f12da0bd8b9e175edb07ec96eea7a6cbc21c3d29547989  onnxruntime-android-1.32.0.zip
+6ea3416d99c56afcf84191c13cf9418ba7af49f5e7fd6a01a4a799c57a9300e3  onnxruntime-linux-x64-glibc2_17-Release-1.32.0.zip
+271b804af570400d3bcdcb53bf6e53cc9f75180ee763b9f13eb5eaf2b0d086ef  matcha-icefall-zh-en.tar.bz2
+b599142a1fb8ff03de3e84ac35ff537c619e56f4267a6fe894851a42844acf9e  vocos-16khz-univ.onnx
+8b67ae549a465eee78f92ecb74644ad90c3c58ce65f19c68baf85878a10ef73a  lexicon-en-us.txt

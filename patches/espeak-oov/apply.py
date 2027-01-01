@@ -35,9 +35,10 @@ native:
     below) by git commit, so git verifies the content.
 
 kotlin:
-  - copies <modelDir>/espeak-ng-data from the APK assets to the app's external
-    files directory (again only after the app is installed or updated) and
-    passes that absolute path as dataDir;
+  - copies <modelDir>/espeak-ng-data from the APK assets to the app's private
+    files directory (again only after the app is installed or updated), deletes
+    a copy in the app's external files directory, and passes the absolute path
+    as dataDir;
   - removes the piper-phonemize library from the app (app/build.gradle.kts
     and TtsEngine.kt). The app uses it only when usePhonemize is true, which
     matcha-icefall-zh-en never sets; it ships its own espeak-ng, a second
@@ -329,7 +330,8 @@ KOTLIN_COPY = '''
         if (files == null || files.isEmpty()) {
             return ""
         }
-        val root = context.getExternalFilesDir(null)!!.absolutePath
+        context.getExternalFilesDir(null)?.let { File(it, dir).deleteRecursively() }
+        val root = context.filesDir.absolutePath
         val target = File("$root/$dir")
         val installed = context.packageManager
             .getPackageInfo(context.packageName, 0).lastUpdateTime

@@ -7,6 +7,9 @@ signing/
 *.jks
 *.keystore
 
+# Local builds (scripts/test-symbols.sh)
+build/
+
 # Downloaded build outputs
 *.apk
 *.wav
