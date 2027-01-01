@@ -1,0 +1,18 @@
+name: Idea / 建议
+description: Something the engine should read or do. / 希望它能读什么或做什么。
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: When did you last need this? / 你上次需要它是什么时候？
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example text, and how it should be read / 示例文本，以及应该怎么读
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do today instead? / 现在你是怎么解决的？

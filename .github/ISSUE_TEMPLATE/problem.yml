@@ -1,0 +1,30 @@
+name: Something is wrong / 反馈问题
+description: Text is read wrongly, or the app doesn't work. / 读错了，或者应用不能用。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Chinese or English is fine. Please leave out private text. / 中文英文都可以。请不要贴私人内容。
+  - type: textarea
+    id: text
+    attributes:
+      label: The exact text / 原文
+      description: The shortest piece that shows the problem. / 能重现问题的最短一段。
+    validations:
+      required: true
+  - type: textarea
+    id: heard
+    attributes:
+      label: What did you hear, and what did you expect? / 你听到了什么？应该怎么读？
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: APK / 安装包
+      description: The label on the app's main screen. / 应用主界面上的版本信息。
+      placeholder: "Model: matcha-icefall-zh-en · int8 · sherpa-onnx v2.0.4 · ONNX Runtime 1.32.0 · R8"
+  - type: input
+    id: phone
+    attributes:
+      label: Phone, Android version and app / 手机、安卓版本和所用的应用

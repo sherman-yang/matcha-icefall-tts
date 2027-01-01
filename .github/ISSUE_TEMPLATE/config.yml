@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea / 提问或想法
+    url: https://github.com/sherman-yang/matcha-icefall-tts/discussions
+    about: Ask in the discussions. / 请在 Discussions 里提问。
