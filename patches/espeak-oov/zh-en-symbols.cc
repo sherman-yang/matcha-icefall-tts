@@ -476,8 +476,8 @@ std::string RemoveCommas(const std::string &number) {
   return out;
 }
 
-// One space for each run of spaces and tabs, so that the \s* of the rules
-// below never scan a long run again from each of its characters.
+// One space for each run of spaces and tabs, so that " ?" in the rules below
+// stands for any number of them.
 std::string CollapseBlanks(const std::string &text) {
   std::string out;
   for (char c : text) {
@@ -498,17 +498,18 @@ std::string ApplySymbolRules(const std::string &text) {
   static const std::regex kUrl(
       R"(((https?://)|(www\.))[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+)");
   static const std::regex kScheme(R"(^https?://)");
+  // From here on " ?" and not \s*, which also matches line breaks: it would
+  // join a number to the next line, and scan a long run of line breaks again
+  // from each of them.
   // Group 2: the number, with or without thousands commas. Group 6: 万, 亿.
   static const std::regex kYuanNumber(
-      R"((¥|￥)\s*(([0-9]{1,3}(,[0-9]{3})+(?![0-9])|[0-9]+)(\.[0-9]+)?))"
-      R"((?:\s*(万亿|万|亿))?(?:元)?)");
+      R"((¥|￥) ?(([0-9]{1,3}(,[0-9]{3})+(?![0-9])|[0-9]+)(\.[0-9]+)?))"
+      R"((?: ?(万亿|万|亿))?(?:元)?)");
   static const std::regex kYuan(R"(¥|￥)");
   static const std::regex kPercentRange(
       R"(([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?) ?(?:%|％) ?- ?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?) ?(?:%|％))");
   static const std::regex kPercent(
-      R"((([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]+)?)\s*(%|％))");
-  // " ?" and not \s*: CollapseBlanks() leaves one space at most, and \s*
-  // would scan a long run of line breaks again from each of them.
+      R"((([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]+)?) ?(%|％))");
   static const std::regex kCelsius(R"( ?(℃|° ?C(?![A-Za-z])))");
   static const std::regex kFahrenheit(R"( ?(℉|° ?F(?![A-Za-z])))");
   static const std::regex kDegree(R"( ?°)");

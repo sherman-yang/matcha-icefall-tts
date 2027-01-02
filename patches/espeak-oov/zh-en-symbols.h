@@ -42,7 +42,8 @@ namespace sherpa_onnx {
 //      one, without thousands commas (¥100 -> 100元, ¥1,299 -> 1299元,
 //      ¥3.5亿 -> 3.5亿元); any other ¥ / ￥ -> 元;
 //   6. a number followed by % or ％ -> 百分之 + the number, without thousands
-//      commas (50% -> 百分之50);
+//      commas (50% -> 百分之50), and two of them with a hyphen between -> a range
+//      (10%-20% -> 百分之10到百分之20);
 //   7. ℃ and °C -> 度, ℉ and °F -> 华氏度 (25°C -> 25度,
 //      25°F -> 25华氏度); any other ° -> 度 (90° -> 90度);
 //   8. runs of spaces become one space, and spaces next to Chinese or

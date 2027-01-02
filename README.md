@@ -77,7 +77,8 @@ text, and both are read.
   Kubernetes), with the latest espeak-ng.
 - 🀄 **Chinese numbers, dates and phone numbers** via the model's rule FSTs
   (`100` → 一百).
-- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `¥3.5亿` → 3.5亿元, `50%` → 百分之五十, `25℃` and
+- 🔣 **Symbols read sensibly**: `¥100` → 一百元, `¥3.5亿` → 3.5亿元, `50%` → 百分之五十,
+  `10%-20%` → 百分之十到百分之二十, `25℃` and
   `25°C` → 二十五度, `77℉` and `77°F` → 七十七华氏度, `a@b.com` →
   "A at B dot com"; emoji and invisible characters (e-mail preview padding)
   are skipped.

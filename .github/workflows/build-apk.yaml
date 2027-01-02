@@ -16,7 +16,7 @@ on:
       version:
         description: "Version of this build: the sherpa-onnx version and one more number. Publishing needs a new one"
         required: true
-        default: "2.0.4.8"
+        default: "2.0.4.9"
       ref:
         description: "k2-fsa/sherpa-onnx tag to build"
         required: true

@@ -3,6 +3,15 @@
 What changed for people who use the APK. The first three numbers of a version
 are the sherpa-onnx version, the fourth is the build of this project.
 
+## 2.0.4.9
+
+Released on 2027-01-01.
+
+- Reads `10%-20%` as a range: 百分之十到百分之二十. Contributed by
+  [@th749bvkdm-sys](https://github.com/th749bvkdm-sys).
+- Reads a price or percentage only from its own line: 万 at the start of the
+  next line no longer becomes part of the price.
+
 ## 2.0.4.8
 
 Released on 2027-01-01.
