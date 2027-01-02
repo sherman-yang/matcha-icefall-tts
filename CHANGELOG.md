@@ -1,6 +1,16 @@
 # Changelog
 
-What changed for people who use the APK. Versions are those of sherpa-onnx.
+What changed for people who use the APK. The first three numbers of a version
+are the sherpa-onnx version, the fourth is the build of this project.
+
+## 2.0.4.8
+
+Released on 2027-01-01.
+
+- Reads Markdown texts such as AI answers better: pauses after headings, list
+  items and table rows, says "Code omitted" instead of reading program code,
+  and leaves out task boxes, footnote marks and HTML tags.
+- Shows its own version in the app and in the file name.
 
 ## 2.0.4
 
@@ -24,5 +34,6 @@ Everything else in this version:
 - Reads ¥, %, ℃, ℉, e-mail addresses and web addresses as words; skips emoji,
   invisible characters and Markdown markup.
 - Splits very long sentences instead of failing.
-- Comes as an int8 APK (53 MB, recommended) and an fp32 APK (131 MB).
+- Comes as an int8 APK (53 MB, needs less memory) and an fp32 APK (131 MB, sounds
+  better).
 - Uses ONNX Runtime 1.32.0.

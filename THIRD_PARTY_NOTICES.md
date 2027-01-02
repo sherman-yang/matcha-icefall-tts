@@ -28,7 +28,8 @@ time: `CMakeLists.txt`, `sherpa-onnx/csrc/CMakeLists.txt`,
 `android/SherpaOnnxTtsEngine/app/build.gradle.kts`, `TtsEngine.kt` and
 `MainActivity.kt`. Those files are not stored in this repository; the workflow
 checks them out from the sherpa-onnx tag given as `ref` and modifies the
-runner's copy. The changes are described in `README.md`.
+runner's copy. The changes are described at the top of
+`patches/espeak-oov/apply.py`.
 
 ## Components in the built APKs
 
