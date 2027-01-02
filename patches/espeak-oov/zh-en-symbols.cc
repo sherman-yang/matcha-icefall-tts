@@ -304,7 +304,7 @@ std::string ApplySymbolRules(const std::string &text) {
       R"((?:\s*(万亿|万|亿))?(?:元)?)");
   static const std::regex kYuan(R"(¥|￥)");
   static const std::regex kPercentRange(
-      R"(([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(?:%|％)\s*-\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(?:%|％))");
+      R"(([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?) ?(?:%|％) ?- ?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?) ?(?:%|％))");
   static const std::regex kPercent(
       R"((([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]+)?)\s*(%|％))");
   // " ?" and not \s*: CollapseBlanks() leaves one space at most, and \s*
