@@ -101,7 +101,7 @@ MARKDOWN_ANSWER_EXPECT = """今天的部署计划。
 备份 database。
 更新 README。
 
-代码略。"""
+Code omitted."""
 KEEP = "C# and C++ #tag @user"
 UNCLOSED_LINKS = "[-](" * 10000
 MAX_UNCLOSED_LINKS_SECONDS = 15.0

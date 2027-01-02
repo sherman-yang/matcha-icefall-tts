@@ -29,7 +29,7 @@ namespace sherpa_onnx {
 //      inline rules only on lines up to 4,096 bytes); the | between table
 //      cells becomes a pause; headings, list items and table rows end with a
 //      pause; a code block that names its language (```python) is read as
-//      代码略 if its end is in the text too, other blocks are read;
+//      "Code omitted." if its end is in the text too, other blocks are read;
 //      C#, C++, #tag, snake_case, 2**3**2, foo__bar__baz, List<String> and
 //      __ inside a web address are left alone;
 //   3. e-mail addresses: '@' -> at, '.' -> dot, '_' -> underscore,

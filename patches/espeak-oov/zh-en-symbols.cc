@@ -352,7 +352,7 @@ std::string StripMarkdownLine(const std::string &line) {
   return std::regex_replace(s, kCode, "$1");
 }
 
-// Removes Markdown markup, says 代码略 for each block of program code, and ends
+// Removes Markdown markup, says "Code omitted" for each block of program code, and ends
 // headings, list items and table rows with a pause.
 std::string StripMarkdown(const std::string &text) {
   std::vector<std::string> lines;
@@ -372,7 +372,7 @@ std::string StripMarkdown(const std::string &text) {
   for (size_t i = 0; i < lines.size(); ++i) {
     if (size_t end = CodeBlockEnd(fences, i)) {
       if (last_text > 0) AddPause(&out[last_text - 1]);
-      out.push_back("代码略。");
+      out.push_back("Code omitted.");
       last_text = out.size();
       in_item = false;
       i = end;
