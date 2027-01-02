@@ -17,8 +17,6 @@ matcha-icefall-tts 是一个安卓离线语音合成(TTS)引擎,用同一个声�
 ([上游 PR #4055](https://github.com/k2-fsa/sherpa-onnx/pull/4055))。这个版本把 espeak-ng 加了回来,
 所以英文单词会被读出来。
 
-![一段中英文混合的 Markdown 文本,以及三个特点:朗读 Markdown、中英文混合、运行内存小](docs/social-preview.png)
-
 **下载:** [最新 APK](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest)(arm64-v8a,Android 5.0 或更高版本;int8 版为
 53 MB,fp32 版为 131 MB)
 

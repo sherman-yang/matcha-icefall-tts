@@ -23,8 +23,6 @@ model skips every English word, because espeak-ng was removed
 ([upstream PR #4055](https://github.com/k2-fsa/sherpa-onnx/pull/4055)). This
 build puts espeak-ng back, so English words are spoken.
 
-![A Markdown text in Chinese and English, and three features: reads Markdown, Chinese and English, low memory use](docs/social-preview.png)
-
 **Download:** [latest APK](https://github.com/sherman-yang/matcha-icefall-tts/releases/latest) (arm64-v8a, Android 5.0 or
 later; int8: 53 MB, fp32: 131 MB)
 
