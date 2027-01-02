@@ -503,6 +503,8 @@ std::string ApplySymbolRules(const std::string &text) {
       R"((¥|￥)\s*(([0-9]{1,3}(,[0-9]{3})+(?![0-9])|[0-9]+)(\.[0-9]+)?))"
       R"((?:\s*(万亿|万|亿))?(?:元)?)");
   static const std::regex kYuan(R"(¥|￥)");
+  static const std::regex kPercentRange(
+      R"(([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?) ?(?:%|％) ?- ?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?) ?(?:%|％))");
   static const std::regex kPercent(
       R"((([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]+)?)\s*(%|％))");
   // " ?" and not \s*: CollapseBlanks() leaves one space at most, and \s*
@@ -538,9 +540,11 @@ std::string ApplySymbolRules(const std::string &text) {
     return RemoveCommas(m.str(2)) + m.str(6) + "元";
   });
   s = std::regex_replace(s, kYuan, "元");
-  s = ReplaceOutsideLongRuns(
-      s, kPercent, "",
-      [](char c) { return IsAsciiDigit(c) || c == ',' || c == '.'; },
+  auto in_number = [](char c) { return IsAsciiDigit(c) || c == ',' || c == '.'; };
+  s = ReplaceOutsideLongRuns(s, kPercentRange, "", in_number, [](const std::smatch &m) {
+    return "百分之" + RemoveCommas(m.str(1)) + "到百分之" + RemoveCommas(m.str(2));
+  });
+  s = ReplaceOutsideLongRuns(s, kPercent, "", in_number,
       [](const std::smatch &m) { return "百分之" + RemoveCommas(m.str(1)); });
   s = std::regex_replace(s, kCelsius, "度");
   s = std::regex_replace(s, kFahrenheit, "华氏度");
