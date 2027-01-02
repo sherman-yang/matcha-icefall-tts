@@ -23,7 +23,7 @@ body:
     attributes:
       label: APK / 安装包
       description: The label on the app's main screen. / 应用主界面上的版本信息。
-      placeholder: "Model: matcha-icefall-zh-en · int8 · sherpa-onnx v2.0.4 · ONNX Runtime 1.32.0 · R8"
+      placeholder: "Version 2.0.4.8 · Model: matcha-icefall-zh-en · int8 · sherpa-onnx v2.0.4 · ONNX Runtime 1.32.0 · R8"
   - type: input
     id: phone
     attributes:

@@ -8,11 +8,11 @@
 #
 # Usage: scripts/release-notes.sh APK [APK ...] > notes.md
 #
-# An APK whose file name ends in -int8.apk has int8 model weights; any other
-# has the original fp32 weights.
+# An APK whose file name ends in -int8.apk has int8 model weights; one that
+# ends in -fp32.apk has the original weights.
 #
 # Reads these environment variables (the workflow sets all of them):
-#   REF, MODEL_DIR, ABI, ENGLISH_LEXICON, ESPEAK_OOV,
+#   APP_VERSION, REF, MODEL_DIR, ABI, ENGLISH_LEXICON, ESPEAK_OOV,
 #   ONNXRUNTIME_VERSION                                 workflow inputs
 #   REPO_URL   e.g. https://github.com/sherman-yang/matcha-icefall-tts
 #   COMMIT     this repository's commit that built the APK
@@ -29,7 +29,7 @@ if [ $# -lt 1 ]; then
   echo "Usage: $0 APK [APK ...] > notes.md" >&2
   exit 1
 fi
-: "${REF:?}" "${MODEL_DIR:?}" "${ABI:?}" "${ENGLISH_LEXICON:?}" "${ESPEAK_OOV:?}" "${ONNXRUNTIME_VERSION:?}"
+: "${APP_VERSION:?}" "${REF:?}" "${MODEL_DIR:?}" "${ABI:?}" "${ENGLISH_LEXICON:?}" "${ESPEAK_OOV:?}" "${ONNXRUNTIME_VERSION:?}"
 : "${REPO_URL:?}" "${COMMIT:?}" "${RUN_URL:?}"
 
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -47,8 +47,8 @@ apk_rows=""
 both_note=""
 if [ $# -gt 1 ]; then
   both_note="
-The int8 APK is recommended: its models are about 60% smaller, faster and use
-less memory, with no audible difference in a listening test. Both have the
+Choose what you need: int8 uses less memory, is faster and its models are about
+60% smaller; fp32 sounds better. Both have the
 same package name, so only one can be installed at a time.
 "
 fi
@@ -79,8 +79,10 @@ fi
 if [ "$MODEL_DIR" = "matcha-icefall-zh-en" ]; then
   cat <<EOF
 matcha-icefall-tts is an offline text-to-speech engine for Android that reads
-mixed Chinese and English text. Most people should install the APK whose name
-ends in \`-int8\`.
+mixed Chinese and English text and Markdown, such as answers from ChatGPT or
+Claude, without reading the symbols aloud. Install the APK whose name ends in
+\`-int8\` to save memory, or the one that ends in \`-fp32\` for better
+sound. What changed: $REPO_URL/blob/$COMMIT/CHANGELOG.md
 
 EOF
 fi
@@ -93,6 +95,7 @@ sherpa-onnx Android TTS engine APKs for \`$MODEL_DIR\`, built by $RUN_URL
 $apk_rows$both_note
 | Input | Value |
 |---|---|
+| version | \`$APP_VERSION\` |
 | sherpa-onnx ref | \`$REF\` |
 | model_dir | \`$MODEL_DIR\` |
 | abi | \`$ABI\` |
@@ -137,6 +140,6 @@ KISS FFT, hclust-cpp, darts-clone, libc++ and pypinyin) are attached.
 
 Uninstall an official sherpa-onnx TTS engine first (different signing key);
 releases from this repository install over each other. The \`.wav\` files are
-the test sentences from this build's English check, ending in \`-fp32\` or
+the test sentences and the Markdown text from this build's check, ending in \`-fp32\` or
 \`-int8\` for the models that spoke them.
 EOF

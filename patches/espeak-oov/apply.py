@@ -47,10 +47,13 @@ kotlin:
   - MainActivity.kt: shows the GPL "Appropriate Legal Notices" (copyright,
     no warranty, license, where the source and licenses are) on the main
     screen, as GPLv3 section 5(d) asks of interactive user interfaces, and a
-    build label under it: model, weights (fp32/int8), sherpa-onnx tag and
-    ONNX Runtime version, read from the environment variables MODEL_DIR,
+    build label under it: version, model, weights (fp32/int8), sherpa-onnx tag
+    and ONNX Runtime version, read from the environment variables
+    APP_VERSION, MODEL_DIR,
     MODEL_PRECISION, SHERPA_ONNX_REF and ONNXRUNTIME_VERSION (plus "· R8"
-    when SHRINK_CODE is true).
+    when SHRINK_CODE is true);
+  - app/build.gradle.kts: sets versionName to APP_VERSION and versionCode to
+    APP_VERSION_CODE, or leaves upstream's code if that is higher;
   - with SHRINK_CODE=true: turns on R8 for the release build
     (isMinifyEnabled, isShrinkResources) and adds keep rules for every class
     in com.k2fsa.sherpa.onnx.** (the native code looks up its classes,
@@ -58,6 +61,7 @@ kotlin:
 """
 
 import os
+import re
 import shutil
 import sys
 
@@ -448,7 +452,9 @@ def enable_r8(app_dir):
         f.write(KEEP_RULES)
 
 
-BUILD_LABEL_VARS = ("MODEL_DIR", "MODEL_PRECISION", "SHERPA_ONNX_REF", "ONNXRUNTIME_VERSION")
+BUILD_LABEL_VARS = (
+    "APP_VERSION", "APP_VERSION_CODE", "MODEL_DIR", "MODEL_PRECISION", "SHERPA_ONNX_REF", "ONNXRUNTIME_VERSION",
+)
 
 
 def build_label():
@@ -457,7 +463,7 @@ def build_label():
         sys.exit(f"build label: environment variable(s) not set: {', '.join(missing)}")
     e = {v: os.environ[v] for v in BUILD_LABEL_VARS}
     label = (
-        f"Model: {e['MODEL_DIR']} · {e['MODEL_PRECISION']} · "
+        f"Version {e['APP_VERSION']} · Model: {e['MODEL_DIR']} · {e['MODEL_PRECISION']} · "
         f"sherpa-onnx {e['SHERPA_ONNX_REF']} · ONNX Runtime {e['ONNXRUNTIME_VERSION']}"
     )
     if shrink_code():
@@ -472,6 +478,20 @@ def build_label():
     )
 
 
+def set_version(app_dir):
+    """Give the app this project's version; its code never gets lower than upstream's."""
+    path = os.path.join(app_dir, "build.gradle.kts")
+    with open(path, encoding="utf-8") as f:
+        s = f.read()
+    code = re.search(r"^( *versionCode = )(\d+)$", s, re.M)
+    name = re.search(r'^( *versionName = )"[^"]*"$', s, re.M)
+    if not code or not name:
+        sys.exit(f"{path}: versionCode or versionName not found")
+    new_code = max(int(code.group(2)), int(os.environ["APP_VERSION_CODE"]))
+    edit(path, code.group(0), f"{code.group(1)}{new_code}")
+    edit(path, name.group(0), f'{name.group(1)}"{os.environ["APP_VERSION"]}"')
+
+
 def add_legal_notice(tts_engine_kt):
     main_activity = os.path.join(os.path.dirname(os.path.abspath(tts_engine_kt)), "MainActivity.kt")
     edit(main_activity, LEGAL_NOTICE_ANCHOR, LEGAL_NOTICE_ANCHOR + LEGAL_NOTICE + build_label())
@@ -480,8 +500,10 @@ def add_legal_notice(tts_engine_kt):
 def patch_kotlin(path):
     add_legal_notice(path)  # first: fails before any edit if the label variables are missing
     remove_piper_phonemize(path)
+    app_dir = os.path.abspath(path).split(os.sep + os.path.join("src", "main", "java") + os.sep)[0]
+    set_version(app_dir)
     if shrink_code():
-        enable_r8(os.path.abspath(path).split(os.sep + os.path.join("src", "main", "java") + os.sep)[0])
+        enable_r8(app_dir)
     edit(
         path,
         "import android.util.Log\n",

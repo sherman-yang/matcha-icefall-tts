@@ -13,6 +13,10 @@ name: build-tts-engine-apk
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version of this build: the sherpa-onnx version and one more number. Publishing needs a new one"
+        required: true
+        default: "2.0.4.8"
       ref:
         description: "k2-fsa/sherpa-onnx tag to build"
         required: true
@@ -68,9 +72,13 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_VERSION: ${{ inputs.version }}
+  # v<version> for the default build; other builds also name their inputs.
+  RELEASE_TAG: v${{ inputs.version }}${{ !(inputs.model_dir == 'matcha-icefall-zh-en' && inputs.abi == 'arm64-v8a' && inputs.espeak_oov && !inputs.english_lexicon) && format('-{0}-{1}{2}{3}', inputs.abi, inputs.model_dir, inputs.english_lexicon && '-en-lexicon' || '', inputs.espeak_oov && '-espeak-oov' || '') || '' }}
+
 concurrency:
-  # A second run waits: cancelling the first one while it publishes could
-  # leave the release without an APK.
+  # A second run waits instead of cancelling one that may be publishing.
   group: build-apk-${{ github.ref }}
   cancel-in-progress: false
 
@@ -92,6 +100,20 @@ jobs:
       SHERPA_ONNX_REF: ${{ inputs.ref }}
       SHRINK_CODE: ${{ inputs.shrink_code }}
     steps:
+      - name: Check the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if ! printf '%s' "$APP_VERSION" | grep -qxE '[0-9]+(\.[0-9]+)+'; then
+            echo "::error::version must be numbers with dots, such as 2.0.4.8"
+            exit 1
+          fi
+          if [ "$PUBLISH" = "true" ] && gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::$RELEASE_TAG is already published; use a new version"
+            exit 1
+          fi
+
       - name: Checkout this repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -239,6 +261,9 @@ jobs:
           export ADD_EN_LEXICON="$GITHUB_WORKSPACE/self/scripts/add-english-lexicon.py"
           export EN_LEXICON_FILE="$RUNNER_TEMP/lexicon-en-us.txt"
           export ESPEAK_OOV_APPLY="$GITHUB_WORKSPACE/self/patches/espeak-oov/apply.py"
+          # The same for the fp32 and the int8 APK, so each installs over the other.
+          APP_VERSION_CODE=$(git -C "$GITHUB_WORKSPACE/self" log -1 --format=%cd --date=format:%Y%m%d)
+          export APP_VERSION_CODE
           export ESPEAK_NG_DATA="$RUNNER_TEMP/espeak-ng-data"
           export VERIFY_DOWNLOAD="$GITHUB_WORKSPACE/self/scripts/verify-download.sh"
           export SHERPA_ONNX_ONNXRUNTIME_VERSION="$ONNXRUNTIME_VERSION"
@@ -281,6 +306,15 @@ jobs:
           test "$(echo "$apk" | wc -l)" -eq 1
           unzip -l "$apk" > contents.txt
           grep "lib/$ABI/libsherpa-onnx-jni.so" contents.txt
+          if [ "$ESPEAK_OOV" = "true" ]; then
+            bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+            "$ANDROID_HOME/build-tools/$bt/aapt2" dump badging "$apk" > badging.txt
+            head -n 1 badging.txt
+            if ! head -n 1 badging.txt | grep -qF "versionName='$APP_VERSION'"; then
+              echo "::error::the app's version is not $APP_VERSION"
+              exit 1
+            fi
+          fi
           if ! unzip -p "$apk" "lib/$ABI/libonnxruntime.so" | strings | grep -qxF "$ONNXRUNTIME_VERSION"; then
             echo "::error::lib/$ABI/libonnxruntime.so is not ONNX Runtime $ONNXRUNTIME_VERSION"
             exit 1
@@ -416,13 +450,11 @@ jobs:
           for f in out/*.wav; do
             mv -v "$f" "${f%.wav}-$MODEL_PRECISION.wav"
           done
-          for apk in sherpa-onnx/apks/*.apk; do
-            name=$(basename "$apk")
-            if [ "$MODEL_PRECISION" = "int8" ]; then
-              name="${name%.apk}-int8.apk"
-            fi
-            cp -v "$apk" "out/$name"
-          done
+          name=$MODEL_DIR-tts-$APP_VERSION
+          [ "$MODEL_DIR" = "matcha-icefall-zh-en" ] && name=matcha-icefall-tts-$APP_VERSION
+          [ "$ABI" = "arm64-v8a" ] || name=$name-$ABI
+          [ "$ENGLISH_LEXICON" = "true" ] && name=$name-en-lexicon
+          cp -v sherpa-onnx/apks/*.apk "out/$name-$MODEL_PRECISION.apk"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -489,7 +521,6 @@ jobs:
       ENGLISH_LEXICON: ${{ inputs.english_lexicon }}
       ESPEAK_OOV: ${{ inputs.espeak_oov }}
       ONNXRUNTIME_VERSION: ${{ inputs.onnxruntime_version }}
-      PRECISIONS: ${{ inputs.model_precision == 'both' && 'fp32 int8' || inputs.model_precision }}
     steps:
       - name: Checkout this repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -506,7 +537,6 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: apk-${{ inputs.ref }}-${{ inputs.abi }}-${{ inputs.model_dir }}${{ inputs.english_lexicon && '-en-lexicon' || '' }}${{ inputs.espeak_oov && '-espeak-oov' || '' }}
         run: |
           cd out
           ls -l
@@ -516,9 +546,9 @@ jobs:
             echo "::error::no APK to publish"
             exit 1
           fi
-          title=$TAG
+          title=$RELEASE_TAG
           if [ "$MODEL_DIR" = "matcha-icefall-zh-en" ]; then
-            title="matcha-icefall-tts ${REF#v}: offline Android TTS for mixed Chinese and English"
+            title="matcha-icefall-tts $APP_VERSION: offline Android TTS for mixed Chinese and English"
           fi
           REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
           COMMIT="$GITHUB_SHA" \
@@ -526,33 +556,11 @@ jobs:
             ../self/scripts/release-notes.sh "${apks[@]}" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
           assets=("${apks[@]}" ./*.wav ../self/LICENSE ../self/THIRD_PARTY_NOTICES.md ../self/LICENSES/*)
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" "${assets[@]}" --clobber -R "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest -R "$GITHUB_REPOSITORY"
-            # Delete assets this run replaced or no longer produces. Files of a
-            # model precision this run did not build stay (an fp32 APK has no
-            # suffix; an int8 APK ends in -int8.apk; test audio ends in
-            # -fp32.wav or -int8.wav).
-            keep=" "
-            for a in "${assets[@]}"; do keep="$keep$(basename "$a") "; done
-            gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
-              while IFS= read -r name; do
-                case "$keep" in *" $name "*) continue ;; esac
-                case "$name" in
-                  *-int8.apk | *-int8.wav) built=int8 ;;
-                  *-fp32.wav | *.apk) built=fp32 ;;
-                  *) built=all ;;
-                esac
-                case " $PRECISIONS all " in *" $built "*) ;; *) continue ;; esac
-                echo "deleting old asset: $name"
-                gh release delete-asset "$TAG" "$name" --yes -R "$GITHUB_REPOSITORY"
-              done
-          else
-            gh release create "$TAG" "${assets[@]}" \
-              --target "$GITHUB_SHA" \
-              --title "$title" \
-              --notes-file "$RUNNER_TEMP/notes.md" \
-              --latest \
-              -R "$GITHUB_REPOSITORY"
-          fi
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[]|"  \(.name) \(.size)")'
+          # Fails if the version is already published.
+          gh release create "$RELEASE_TAG" "${assets[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest \
+            -R "$GITHUB_REPOSITORY"
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[]|"  \(.name) \(.size)")'

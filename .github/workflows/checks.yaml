@@ -55,6 +55,8 @@ jobs:
           persist-credentials: false
       - name: Apply the patch
         env:
+          APP_VERSION: "0"
+          APP_VERSION_CODE: "1"
           MODEL_DIR: matcha-icefall-zh-en
           MODEL_PRECISION: int8
           SHERPA_ONNX_REF: ${{ steps.ref.outputs.ref }}
